@@ -1,12 +1,13 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { PageResponse, ProductSummary, TcgSet } from "@/lib/types";
 import ProductCard from "@/components/ProductCard";
 import SlidingTabs, { TabOption } from "@/components/SlidingTabs";
+import Pagination from "@/components/Pagination";
 
 const QUICK_CAT_TABS: TabOption<string>[] = [
   { id: "ALL", label: "Tất cả" },
@@ -26,10 +27,14 @@ interface FilterMeta {
 }
 
 function ProductsContent() {
+  const router = useRouter();
   const sp = useSearchParams();
+  const topRef = useRef<HTMLDivElement>(null);
   const [meta, setMeta] = useState<FilterMeta | null>(null);
   const [data, setData] = useState<PageResponse<ProductSummary> | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const initialPage = Math.max(0, (Number(sp.get("page")) || 1) - 1);
 
   const [q, setQ] = useState(sp.get("q") || "");
   const [productType, setProductType] = useState(sp.get("productType") || "");
@@ -43,7 +48,8 @@ function ProductsContent() {
   const [preorder, setPreorder] = useState(sp.get("preorder") === "true");
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState(sp.get("sortBy") || "newest");
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(initialPage);
+  const [pageSize, setPageSize] = useState(8);
 
   useEffect(() => {
     setQ(sp.get("q") || "");
@@ -51,7 +57,8 @@ function ProductsContent() {
     setSetId(sp.get("setId") || "");
     setPreorder(sp.get("preorder") === "true");
     if (sp.get("sortBy")) setSortBy(sp.get("sortBy") || "newest");
-    setPage(0);
+    const urlPage = Math.max(0, (Number(sp.get("page")) || 1) - 1);
+    setPage(urlPage);
   }, [sp]);
 
   useEffect(() => {
@@ -73,14 +80,27 @@ function ProductsContent() {
     if (inStockOnly) params.set("inStockOnly", "true");
     params.set("sortBy", sortBy);
     params.set("page", String(page));
-    params.set("size", "16");
+    params.set("size", String(pageSize));
 
     setLoading(true);
     apiFetch<PageResponse<ProductSummary>>(`/api/v1/catalog/products?${params.toString()}`)
       .then((res) => setData(res.data))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [q, productType, setId, rarity, language, condition, gradingCompany, minPrice, maxPrice, preorder, inStockOnly, sortBy, page]);
+  }, [q, productType, setId, rarity, language, condition, gradingCompany, minPrice, maxPrice, preorder, inStockOnly, sortBy, page, pageSize]);
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(nextPage);
+    const params = new URLSearchParams(sp.toString());
+    if (nextPage > 0) {
+      params.set("page", String(nextPage + 1));
+    } else {
+      params.delete("page");
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/products?${qs}` : "/products", { scroll: false });
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const resetAll = () => {
     setQ("");
@@ -127,7 +147,7 @@ function ProductsContent() {
   };
 
   return (
-    <div className="max-w-[1280px] mx-auto px-4 py-6">
+    <div ref={topRef} className="max-w-[1280px] mx-auto px-4 py-6 scroll-mt-28">
       {/* Breadcrumb */}
       <div className="text-xs text-neutral-500 mb-4 flex items-center gap-2">
         <Link href="/" className="hover:text-black transition-colors duration-150">Trang chủ</Link>
@@ -143,19 +163,33 @@ function ProductsContent() {
             <span className="text-xs text-neutral-500">({data?.totalElements ?? 0} sản phẩm)</span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-neutral-500">Sắp xếp:</span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="px-3 py-1.5 border border-neutral-300 bg-white text-black focus:border-black cursor-pointer"
-            >
-              <option value="newest">Mặc định</option>
-              <option value="best_selling">Bán chạy nhất</option>
-              <option value="price_asc">Giá tăng dần</option>
-              <option value="price_desc">Giá giảm dần</option>
-              <option value="name_asc">Tên A–Z</option>
-            </select>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="text-neutral-500">Hiển thị:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}
+                className="px-2.5 py-1.5 border border-neutral-300 bg-white text-black focus:border-black cursor-pointer"
+              >
+                <option value={8}>8 / trang</option>
+                <option value={12}>12 / trang</option>
+                <option value={16}>16 / trang</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-neutral-500">Sắp xếp:</span>
+              <select
+                value={sortBy}
+                onChange={(e) => { setSortBy(e.target.value); setPage(0); }}
+                className="px-3 py-1.5 border border-neutral-300 bg-white text-black focus:border-black cursor-pointer"
+              >
+                <option value="newest">Mặc định</option>
+                <option value="best_selling">Bán chạy nhất</option>
+                <option value="price_asc">Giá tăng dần</option>
+                <option value="price_desc">Giá giảm dần</option>
+                <option value="name_asc">Tên A–Z</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -306,25 +340,17 @@ function ProductsContent() {
               ))}
             </div>
           ) : data && data.items.length > 0 ? (
-            <div key={`${activeQuickTab}-${sortBy}-${page}`} className="animate-tab-panel">
+            <div key={`${activeQuickTab}-${sortBy}-${page}-${pageSize}`} className="animate-tab-panel">
               <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-5 gap-y-8">
                 {data.items.map((p) => <ProductCard key={p.id} product={p} />)}
               </div>
-              {data.totalPages > 1 && (
-                <div className="flex justify-center gap-1.5 mt-10">
-                  {Array.from({ length: data.totalPages }).map((_, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setPage(idx)}
-                      className={`w-8 h-8 text-xs font-medium border cursor-pointer transition-colors duration-150 ${
-                        page === idx ? "bg-black text-white border-black" : "bg-white border-neutral-300 text-black hover:border-black"
-                      }`}
-                    >
-                      {idx + 1}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <Pagination
+                page={page}
+                totalPages={data.totalPages}
+                totalElements={data.totalElements}
+                pageSize={pageSize}
+                onPageChange={handlePageChange}
+              />
             </div>
           ) : (
             <div className="border border-neutral-200 py-16 text-center">

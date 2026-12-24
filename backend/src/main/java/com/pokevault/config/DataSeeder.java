@@ -65,6 +65,7 @@ public class DataSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         if (userRepository.count() > 0) {
+            seedExpandedCatalogIfMissing();
             return;
         }
         log.info("Seeding initial PokéVault TCG dataset...");
@@ -278,7 +279,158 @@ public class DataSeeder implements CommandLineRunner {
                 "https://images.pokemontcg.io/sv8/238_hires.png", catNews, admin,
                 "sv151,prismatic-evolutions,pre-order,review", List.of(etb151, boosterBoxSurging, pikachuSurging));
 
+        seedExpandedCatalogIfMissing();
+
         log.info("PokéVault initial dataset seeded successfully!");
+    }
+
+    private void seedExpandedCatalogIfMissing() {
+        TcgSet set151 = setRepository.findByCodeIgnoreCase("SV3PT5").orElse(null);
+        TcgSet setEvolving = setRepository.findByCodeIgnoreCase("SWSH7").orElse(null);
+        TcgSet setCrown = setRepository.findByCodeIgnoreCase("SWSH12PT5").orElse(null);
+        TcgSet setSurging = setRepository.findByCodeIgnoreCase("SV8").orElse(null);
+        if (set151 == null || setEvolving == null || setCrown == null || setSurging == null) {
+            return;
+        }
+
+        if (!productRepository.existsBySlug("blastoise-ex-200-165-sv151")) {
+            createSingle("blastoise-ex-200-165-sv151", "Blastoise ex #200/165 (SIR)", set151,
+                    "Thẻ Special Illustration Rare Blastoise ex dưới đáy đại dương thuộc bộ Scarlet & Violet 151.",
+                    "https://images.pokemontcg.io/sv3pt5/200_hires.png", true, 36,
+                    "200/165", "Special Illustration Rare", "Pokémon", "Stage 2, ex", "Water", 330, "Mitsuhiro Arita", "sv3pt5-200",
+                    List.of(
+                            variant("SV151-200-EN-NM", "EN", "ALT_ART", "NM", null, null, null, 1_850_000, 2_050_000, 6),
+                            variant("SV151-200-EN-LP", "EN", "ALT_ART", "LP", null, null, null, 1_590_000, 1_750_000, 4)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("venusaur-ex-198-165-sv151")) {
+            createSingle("venusaur-ex-198-165-sv151", "Venusaur ex #198/165 (SIR)", set151,
+                    "Artwork khu rừng nhiệt đới đầy sắc màu của Venusaur ex trong Scarlet & Violet 151.",
+                    "https://images.pokemontcg.io/sv3pt5/198_hires.png", false, 29,
+                    "198/165", "Special Illustration Rare", "Pokémon", "Stage 2, ex", "Grass", 340, "Yoriyuki Ikegami", "sv3pt5-198",
+                    List.of(
+                            variant("SV151-198-EN-NM", "EN", "ALT_ART", "NM", null, null, null, 1_650_000, 1_850_000, 7),
+                            variant("SV151-198-JP-NM", "JP", "ALT_ART", "NM", null, null, null, 1_320_000, 1_500_000, 5)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("alakazam-ex-201-165-sv151")) {
+            createSingle("alakazam-ex-201-165-sv151", "Alakazam ex #201/165 (SIR)", set151,
+                    "Lá bài Special Illustration Rare Alakazam ex ấn tượng của bộ 151.",
+                    "https://images.pokemontcg.io/sv3pt5/201_hires.png", false, 22,
+                    "201/165", "Special Illustration Rare", "Pokémon", "Stage 2, ex", "Psychic", 310, "kantaro", "sv3pt5-201",
+                    List.of(
+                            variant("SV151-201-EN-NM", "EN", "ALT_ART", "NM", null, null, null, 1_190_000, 1_350_000, 8)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("pikachu-173-165-sv151")) {
+            createSingle("pikachu-173-165-sv151", "Pikachu #173/165 (Illustration Rare)", set151,
+                    "Thẻ Illustration Rare Pikachu dạo phố cực được săn đón trong bộ 151.",
+                    "https://images.pokemontcg.io/sv3pt5/173_hires.png", true, 54,
+                    "173/165", "Illustration Rare", "Pokémon", "Basic", "Lightning", 60, "Hiroyuki Yamamoto", "sv3pt5-173",
+                    List.of(
+                            variant("SV151-173-EN-NM", "EN", "FULL_ART", "NM", null, null, null, 720_000, 820_000, 11),
+                            variant("SV151-173-JP-NM", "JP", "FULL_ART", "NM", null, null, null, 450_000, 520_000, 9)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("charmander-168-165-sv151")) {
+            createSingle("charmander-168-165-sv151", "Charmander #168/165 (Illustration Rare)", set151,
+                    "Lá bài khởi đầu trong chuỗi tiến hóa liên hoàn Charmander - Charmeleon - Charizard ex 151.",
+                    "https://images.pokemontcg.io/sv3pt5/168_hires.png", false, 41,
+                    "168/165", "Illustration Rare", "Pokémon", "Basic", "Fire", 70, "miki kudo", "sv3pt5-168",
+                    List.of(
+                            variant("SV151-168-EN-NM", "EN", "FULL_ART", "NM", null, null, null, 1_050_000, 1_190_000, 6)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("rayquaza-vmax-218-203-evolving-skies")) {
+            createSingle("rayquaza-vmax-218-203-evolving-skies", "Rayquaza VMAX #218/203 (Alt Art)", setEvolving,
+                    "Thẻ Chase hạng nặng song hành cùng Moonbreon trong bộ Evolving Skies.",
+                    "https://images.pokemontcg.io/swsh7/218_hires.png", true, 15,
+                    "218/203", "Special Illustration Rare", "Pokémon", "VMAX", "Dragon", 320, "Anesaki Dynamic", "swsh7-218",
+                    List.of(
+                            variant("SWSH7-218-EN-NM", "EN", "ALT_ART", "NM", null, null, null, 11_900_000, 12_800_000, 2)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("dragonite-v-192-203-evolving-skies")) {
+            createSingle("dragonite-v-192-203-evolving-skies", "Dragonite V #192/203 (Alt Art)", setEvolving,
+                    "Artwork Dragonite ngủ trên mây nổi tiếng nhất kỷ nguyên Sword & Shield.",
+                    "https://images.pokemontcg.io/swsh7/192_hires.png", false, 23,
+                    "192/203", "Special Illustration Rare", "Pokémon", "V", "Dragon", 230, "Atsushi Furusawa", "swsh7-192",
+                    List.of(
+                            variant("SWSH7-192-EN-NM", "EN", "ALT_ART", "NM", null, null, null, 4_650_000, 4_950_000, 3)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("arceus-vstar-gg70-crown-zenith")) {
+            createSingle("arceus-vstar-gg70-crown-zenith", "Arceus VSTAR #GG70/GG70 (Gold)", setCrown,
+                    "Thẻ Gold Secret Rare Arceus VSTAR thuộc bộ tứ kết nối tranh của Crown Zenith.",
+                    "https://images.pokemontcg.io/swsh12pt5gg/GG70_hires.png", false, 28,
+                    "GG70/GG70", "Hyper Rare", "Pokémon", "VSTAR", "Colorless", 280, "AKIRA EGAWA", "swsh12pt5gg-GG70",
+                    List.of(
+                            variant("CZ-GG70-EN-NM", "EN", "FULL_ART", "NM", null, null, null, 2_290_000, 2_490_000, 5)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("origin-forme-palkia-vstar-gg67-crown-zenith")) {
+            createSingle("origin-forme-palkia-vstar-gg67-crown-zenith", "Origin Forme Palkia VSTAR #GG67/GG70 (Gold)", setCrown,
+                    "Thẻ Gold Secret Rare Palkia VSTAR phong cách khắc họa cổ điển của AKIRA EGAWA.",
+                    "https://images.pokemontcg.io/swsh12pt5gg/GG67_hires.png", false, 19,
+                    "GG67/GG70", "Hyper Rare", "Pokémon", "VSTAR", "Water", 280, "AKIRA EGAWA", "swsh12pt5gg-GG67",
+                    List.of(
+                            variant("CZ-GG67-EN-NM", "EN", "FULL_ART", "NM", null, null, null, 1_450_000, 1_600_000, 6)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("origin-forme-dialga-vstar-gg68-crown-zenith")) {
+            createSingle("origin-forme-dialga-vstar-gg68-crown-zenith", "Origin Forme Dialga VSTAR #GG68/GG70 (Gold)", setCrown,
+                    "Thẻ Gold Secret Rare Dialga VSTAR hoàn thiện bộ tứ Galarian Gallery.",
+                    "https://images.pokemontcg.io/swsh12pt5gg/GG68_hires.png", false, 17,
+                    "GG68/GG70", "Hyper Rare", "Pokémon", "VSTAR", "Metal", 280, "AKIRA EGAWA", "swsh12pt5gg-GG68",
+                    List.of(
+                            variant("CZ-GG68-EN-NM", "EN", "FULL_ART", "NM", null, null, null, 1_550_000, 1_720_000, 5)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("latias-ex-239-191-surging-sparks")) {
+            createSingle("latias-ex-239-191-surging-sparks", "Latias ex #239/191 (SIR)", setSurging,
+                    "Thẻ SIR hàng đầu trong Surging Sparks, nối khung tranh cùng Latios Illustration Rare.",
+                    "https://images.pokemontcg.io/sv8/239_hires.png", true, 26,
+                    "239/191", "Special Illustration Rare", "Pokémon", "Basic, ex", "Psychic", 210, "OKACHEKE", "sv8-239",
+                    List.of(
+                            variant("SV8-239-EN-NM", "EN", "ALT_ART", "NM", null, null, null, 5_100_000, 5_450_000, 3)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("rayquaza-vmax-218-203-psa-10")) {
+            createGraded("rayquaza-vmax-218-203-psa-10", "Rayquaza VMAX #218/203 — PSA 10 Gem Mint", setEvolving,
+                    "Phiên bản đã kiểm định PSA 10 hoàn hảo của Rayquaza VMAX Alt Art, có mã Cert tra cứu.",
+                    "https://images.pokemontcg.io/swsh7/218_hires.png", false, 4,
+                    "218/203", "Special Illustration Rare", "Dragon", 320, "Anesaki Dynamic", "swsh7-218",
+                    variant("SLAB-RAYQUAZA-PSA10", "EN", "ALT_ART", "GRADED", "PSA", "10", "89310472", 18_500_000, 19_900_000, 1));
+        }
+
+        if (!productRepository.existsBySlug("crown-zenith-elite-trainer-box")) {
+            createSealed("crown-zenith-elite-trainer-box", "Crown Zenith Elite Trainer Box (ETB)", setCrown,
+                    "Hộp ETB nguyên seal gồm 10 Booster Packs Crown Zenith cùng thẻ Promo Lucario VSTAR Full Art.",
+                    "https://images.pokemontcg.io/swsh12pt5/logo.png", false, false, null, 10, 38,
+                    List.of(
+                            variant("SEAL-CZ-ETB-EN", "EN", "SEALED", "SEALED", null, null, null, 1_950_000, 2_190_000, 10)
+                    ));
+        }
+
+        if (!productRepository.existsBySlug("evolving-skies-booster-pack-single")) {
+            createSealed("evolving-skies-booster-pack-single", "Evolving Skies Booster Pack (Gói lẻ)", setEvolving,
+                    "Gói bài nguyên seal chính hãng thuộc set Evolving Skies, cơ hội mở ra Umbreon VMAX và Rayquaza VMAX.",
+                    "https://images.pokemontcg.io/swsh7/logo.png", false, false, null, 1, 95,
+                    List.of(
+                            variant("SEAL-SWSH7-PACK-EN", "EN", "SEALED", "SEALED", null, null, null, 420_000, 460_000, 24)
+                    ));
+        }
     }
 
     private User createUser(String email, String rawPass, String name, String phone, RoleName role) {
