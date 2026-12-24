@@ -11,6 +11,7 @@ import com.pokevault.modules.catalog.ProductRepository;
 import com.pokevault.modules.inventory.InventoryService;
 import com.pokevault.modules.loyalty.LoyaltyService;
 import com.pokevault.modules.order.*;
+import com.pokevault.modules.payment.PaymentTransactionRepository;
 import jakarta.validation.constraints.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,7 @@ public class AftersalesService {
     private final UserRepository userRepository;
     private final LoyaltyService loyaltyService;
     private final InventoryService inventoryService;
+    private final PaymentTransactionRepository paymentTxRepository;
     private final AppProperties appProperties;
 
     public AftersalesService(ReturnRequestRepository returnRepository,
@@ -41,6 +43,7 @@ public class AftersalesService {
                              UserRepository userRepository,
                              LoyaltyService loyaltyService,
                              InventoryService inventoryService,
+                             PaymentTransactionRepository paymentTxRepository,
                              AppProperties appProperties) {
         this.returnRepository = returnRepository;
         this.reviewRepository = reviewRepository;
@@ -50,6 +53,7 @@ public class AftersalesService {
         this.userRepository = userRepository;
         this.loyaltyService = loyaltyService;
         this.inventoryService = inventoryService;
+        this.paymentTxRepository = paymentTxRepository;
         this.appProperties = appProperties;
     }
 
@@ -194,6 +198,16 @@ public class AftersalesService {
                                 "RETURN_RESTOCK", "Nhập lại kho sau khi nhận hàng hoàn " + order.getOrderCode(), staffEmail);
                     }
                 }
+                for (OrderItem oi : order.getItems()) {
+                    productRepository.findById(oi.getProductId()).ifPresent(p -> {
+                        p.setSoldCount(Math.max(0, p.getSoldCount() - oi.getQuantity()));
+                        productRepository.save(p);
+                    });
+                }
+                paymentTxRepository.findTopByOrderIdOrderByCreatedAtDesc(order.getId()).ifPresent(tx -> {
+                    tx.setStatus("REFUNDED");
+                    paymentTxRepository.save(tx);
+                });
                 rr.setStatus("REFUNDED");
                 rr.setAdminNote(req.adminNote());
                 rr.setProcessedBy(staffEmail);

@@ -3,10 +3,13 @@ package com.pokevault.modules.payment;
 import com.pokevault.common.ApiResponse;
 import com.pokevault.common.BusinessException;
 import com.pokevault.config.AppProperties;
+import com.pokevault.config.CustomUserDetails;
+import com.pokevault.modules.auth.RoleName;
 import com.pokevault.modules.order.OrderDtos;
 import com.pokevault.modules.order.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -37,10 +40,15 @@ public class PaymentController {
     @PostMapping("/{orderCode}/simulate")
     public ApiResponse<OrderDtos.OrderResponse> simulatePayment(
             @PathVariable String orderCode,
-            @RequestBody OrderDtos.SimulatePaymentRequest req) {
+            @RequestBody OrderDtos.SimulatePaymentRequest req,
+            @AuthenticationPrincipal CustomUserDetails currentUser) {
         if (!appProperties.getBusiness().isAllowPaymentSimulate()) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "Chức năng giả lập thanh toán bị tắt ở môi trường production");
         }
+        if (currentUser == null) {
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
+        }
+        orderService.verifyPaymentSimulateAccess(orderCode, currentUser.getId(), currentUser.getRole() == RoleName.ADMIN);
         String txId = "SIM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         OrderDtos.PaymentWebhookRequest hook = new OrderDtos.PaymentWebhookRequest(
                 orderCode, txId, "IDEM-" + orderCode + "-" + (req.success() ? "OK" : txId),

@@ -106,6 +106,14 @@ public class InventoryService {
         recordLog(variant.getId(), changeType, qty, orderCode, note, actor);
     }
 
+    @Transactional
+    public void logManualStockChange(Long variantId, String sku, int delta, String note, String actor) {
+        if (delta == 0) return;
+        String changeType = delta > 0 ? "RESTOCK" : "MANUAL_ADJUST";
+        String finalNote = (note != null && !note.isBlank()) ? note.trim() : (delta > 0 ? "Nhập bổ sung tồn kho" : "Điều chỉnh giảm tồn kho");
+        recordLog(variantId, changeType, delta, sku, finalNote, actor != null ? actor : "ADMIN");
+    }
+
     public List<StockReservation> findExpiredActiveReservations() {
         return reservationRepository.findByStatusAndExpiresAtBefore("ACTIVE", LocalDateTime.now());
     }

@@ -1,13 +1,20 @@
 package com.pokevault;
 
 import com.pokevault.common.BusinessException;
+import com.pokevault.common.PageResponse;
 import com.pokevault.modules.aftersales.AftersalesService;
 import com.pokevault.modules.auth.AuthDtos;
 import com.pokevault.modules.auth.AuthService;
 import com.pokevault.modules.auth.User;
 import com.pokevault.modules.auth.UserRepository;
+import com.pokevault.modules.catalog.CatalogDtos;
+import com.pokevault.modules.catalog.CatalogService;
+import com.pokevault.modules.catalog.Product;
+import com.pokevault.modules.catalog.ProductRepository;
 import com.pokevault.modules.catalog.ProductVariant;
 import com.pokevault.modules.catalog.ProductVariantRepository;
+import com.pokevault.modules.inventory.InventoryLog;
+import com.pokevault.modules.inventory.InventoryLogRepository;
 import com.pokevault.modules.loyalty.LoyaltyService;
 import com.pokevault.modules.order.Order;
 import com.pokevault.modules.order.OrderDtos;
@@ -21,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +47,9 @@ class BusinessRulesIntegrationTest {
     @Autowired private VoucherRepository voucherRepository;
     @Autowired private LoyaltyService loyaltyService;
     @Autowired private AftersalesService aftersalesService;
+    @Autowired private CatalogService catalogService;
+    @Autowired private ProductRepository productRepository;
+    @Autowired private InventoryLogRepository inventoryLogRepository;
 
     @Test
     void testOversellProtectionOnRarePsa10Slab() {
@@ -171,6 +182,122 @@ class BusinessRulesIntegrationTest {
         // Try buying 2 in 1 order -> must fail
         assertThrows(BusinessException.class, () -> orderService.placeOrder(u.getId(),
                 directOrderReq(zapdos.getId(), 2, "VIETQR", null, null, 0L)));
+    }
+
+    @Test
+    void testGlobalPriceSortingAcrossPages() {
+        PageResponse<CatalogDtos.ProductSummaryResponse> asc0 = catalogService.searchProducts(
+                null, null, null, null, null, null, null, null, null, null, null, null, "price_asc", 0, 8);
+        PageResponse<CatalogDtos.ProductSummaryResponse> asc1 = catalogService.searchProducts(
+                null, null, null, null, null, null, null, null, null, null, null, null, "price_asc", 1, 8);
+        assertFalse(asc0.items().isEmpty());
+        assertFalse(asc1.items().isEmpty());
+        for (int i = 1; i < asc0.items().size(); i++) {
+            assertTrue(asc0.items().get(i - 1).minPrice().compareTo(asc0.items().get(i).minPrice()) <= 0);
+        }
+        assertTrue(asc0.items().get(asc0.items().size() - 1).minPrice().compareTo(asc1.items().get(0).minPrice()) <= 0);
+
+        PageResponse<CatalogDtos.ProductSummaryResponse> desc0 = catalogService.searchProducts(
+                null, null, null, null, null, null, null, null, null, null, null, null, "price_desc", 0, 8);
+        PageResponse<CatalogDtos.ProductSummaryResponse> desc1 = catalogService.searchProducts(
+                null, null, null, null, null, null, null, null, null, null, null, null, "price_desc", 1, 8);
+        for (int i = 1; i < desc0.items().size(); i++) {
+            assertTrue(desc0.items().get(i - 1).minPrice().compareTo(desc0.items().get(i).minPrice()) >= 0);
+        }
+        assertTrue(desc0.items().get(desc0.items().size() - 1).minPrice().compareTo(desc1.items().get(0).minPrice()) >= 0);
+    }
+
+    @Test
+    void testAdminCancelPaidOrderRefundsWalletAndSoldCount() {
+        User u = registerFreshCustomer("cancelpaid");
+        loyaltyService.creditPoints(u.getId(), 10_000L, "ADMIN_ADJUST", "TEST", "CP1", "Seed points");
+
+        ProductVariant etb = variantRepository.findBySku("SEAL-151-ETB-EN").orElseThrow();
+        Product productBefore = productRepository.findById(etb.getProduct().getId()).orElseThrow();
+        int soldBefore = productBefore.getSoldCount();
+
+        OrderDtos.OrderResponse placed = orderService.placeOrder(u.getId(),
+                directOrderReq(etb.getId(), 1, "VIETQR", null, null, 10_000L));
+        assertEquals(0L, loyaltyService.getBalance(u.getId()));
+
+        OrderDtos.PaymentWebhookRequest hook = new OrderDtos.PaymentWebhookRequest(
+                placed.orderCode(), "PAY-CANCEL-001", "IDEM-CANCEL-" + placed.orderCode(), placed.grandTotal(), true, "{}"
+        );
+        orderService.handlePaymentWebhook("VIETQR", hook);
+        assertEquals(soldBefore + 1, productRepository.findById(productBefore.getId()).orElseThrow().getSoldCount());
+
+        OrderDtos.OrderResponse cancelled = orderService.adminCancelOrder(placed.id(), "Hết hàng lỗi in", "admin@pokevault.vn");
+        assertEquals(OrderStatus.CANCELLED, cancelled.status());
+        assertEquals("REFUNDED", cancelled.paymentStatus());
+        assertEquals(soldBefore, productRepository.findById(productBefore.getId()).orElseThrow().getSoldCount());
+        assertEquals(10_000L + placed.grandTotal().longValue(), loyaltyService.getBalance(u.getId()));
+    }
+
+    @Test
+    void testReturnRejectedCanCompleteAndEarnPoints() {
+        User u = registerFreshCustomer("retreject");
+        ProductVariant binder = variantRepository.findBySku("ACC-VAULTX-9P-BLK").orElseThrow();
+        OrderDtos.OrderResponse placed = orderService.placeOrder(u.getId(),
+                directOrderReq(binder.getId(), 1, "VIETQR", null, null, 0L));
+        orderService.handlePaymentWebhook("VIETQR", new OrderDtos.PaymentWebhookRequest(
+                placed.orderCode(), "PAY-RR-001", "IDEM-RR-" + placed.orderCode(), placed.grandTotal(), true, "{}"
+        ));
+        orderService.packOrder(placed.id(), new OrderDtos.PackingChecklistRequest(true, true, true, true, true, "https://example.com/p.jpg", "OK"), "warehouse@pokevault.vn");
+        orderService.shipOrder(placed.id(), new OrderDtos.ShipOrderRequest("GHN", "GHN111222", null), "warehouse@pokevault.vn");
+        orderService.markDelivered(placed.id(), "warehouse@pokevault.vn");
+
+        AftersalesService.ReturnRequestResponse rr = aftersalesService.submitReturnRequest(u.getId(),
+                new AftersalesService.CreateReturnRequest(placed.id(), "DAMAGED_IN_TRANSIT", "Góc hộp bị móp",
+                        List.of("https://example.com/v.mp4"), "POKE_POINT", null, null, null));
+        AftersalesService.ReturnRequestResponse rejected = aftersalesService.processReturnRequest(rr.id(),
+                new AftersalesService.ProcessReturnRequest("REJECT", "Video thiếu đoạn mở niêm phong", null, false), "cskh@pokevault.vn");
+        assertEquals("REJECTED", rejected.status());
+
+        OrderDtos.OrderResponse completed = orderService.completeOrder(placed.id(), u.getId(), u.getEmail());
+        assertEquals(OrderStatus.COMPLETED, completed.status());
+        assertTrue(loyaltyService.getBalance(u.getId()) > 0L);
+    }
+
+    @Test
+    void testManualVariantStockUpdateLogsAuditTrail() {
+        ProductVariant sleeves = variantRepository.findBySku("ACC-DS-MATTE-BLK").orElseThrow();
+        int oldStock = sleeves.getAvailableStock();
+        int newStock = oldStock + 7;
+
+        catalogService.updateVariant(sleeves.getId(),
+                new CatalogDtos.UpdateVariantStockPriceRequest(null, null, newStock, null, "Nhập lô hàng mới"),
+                "admin@pokevault.vn");
+
+        List<InventoryLog> logs = inventoryLogRepository.findTop50ByVariantIdOrderByCreatedAtDesc(sleeves.getId());
+        assertFalse(logs.isEmpty());
+        InventoryLog latest = logs.get(0);
+        assertEquals(7, latest.getQuantityDelta());
+        assertEquals("RESTOCK", latest.getChangeType());
+        assertEquals("admin@pokevault.vn", latest.getCreatedBy());
+        assertEquals("Nhập lô hàng mới", latest.getNote());
+
+        assertThrows(BusinessException.class, () -> catalogService.updateVariant(sleeves.getId(),
+                new CatalogDtos.UpdateVariantStockPriceRequest(BigDecimal.ZERO, null, null, null, null),
+                "admin@pokevault.vn"));
+        assertThrows(BusinessException.class, () -> catalogService.updateVariant(sleeves.getId(),
+                new CatalogDtos.UpdateVariantStockPriceRequest(null, null, -5, null, null),
+                "admin@pokevault.vn"));
+    }
+
+    @Test
+    void testPaymentSimulateAccessDeniedForOtherCustomer() {
+        User owner = registerFreshCustomer("payowner");
+        User stranger = registerFreshCustomer("payother");
+        ProductVariant sleeves = variantRepository.findBySku("ACC-DS-MATTE-CLR").orElseThrow();
+        OrderDtos.OrderResponse placed = orderService.placeOrder(owner.getId(),
+                directOrderReq(sleeves.getId(), 1, "VIETQR", null, null, 0L));
+
+        assertThrows(BusinessException.class, () ->
+                orderService.verifyPaymentSimulateAccess(placed.orderCode(), stranger.getId(), false));
+        assertDoesNotThrow(() ->
+                orderService.verifyPaymentSimulateAccess(placed.orderCode(), owner.getId(), false));
+        assertDoesNotThrow(() ->
+                orderService.verifyPaymentSimulateAccess(placed.orderCode(), stranger.getId(), true));
     }
 
     private User registerFreshCustomer(String prefix) {

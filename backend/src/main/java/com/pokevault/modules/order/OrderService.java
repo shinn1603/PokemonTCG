@@ -485,11 +485,41 @@ public class OrderService {
         return list.stream().map(this::toResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public void verifyPaymentSimulateAccess(String orderCode, Long userId, boolean isAdmin) {
+        Order order = orderRepository.findByOrderCode(orderCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + orderCode));
+        if (!isAdmin && !order.getUser().getId().equals(userId)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Bạn không có quyền thao tác thanh toán cho đơn hàng này");
+        }
+    }
+
     private OrderDtos.OrderResponse performCancelOrder(Order order, String reason, String actor) {
         OrderStatus prev = order.getStatus();
+        boolean wasPaid = "PAID".equalsIgnoreCase(order.getPaymentStatus());
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancelReason(reason);
-        addHistory(order, prev, OrderStatus.CANCELLED, "Hủy đơn hàng: " + reason, actor);
+
+        if (prev == OrderStatus.CONFIRMED || prev == OrderStatus.PACKING) {
+            decrementProductSoldCount(order);
+        }
+
+        String historyNote = "Hủy đơn hàng: " + reason;
+        if (wasPaid) {
+            order.setPaymentStatus("REFUNDED");
+            paymentTxRepository.findTopByOrderIdOrderByCreatedAtDesc(order.getId()).ifPresent(tx -> {
+                tx.setStatus("REFUNDED");
+                paymentTxRepository.save(tx);
+            });
+            if (order.getGrandTotal() != null && order.getGrandTotal().compareTo(BigDecimal.ZERO) > 0) {
+                long refundAmount = order.getGrandTotal().longValue();
+                loyaltyService.creditPoints(order.getUser().getId(), refundAmount, "EARN_REFUND",
+                        "ORDER_CANCEL_REFUND", order.getOrderCode(),
+                        "Hoàn tiền đơn đã thanh toán " + order.getOrderCode() + " do hủy đơn");
+                historyNote += " (Đã hoàn " + refundAmount + "₫ vào ví điểm)";
+            }
+        }
+        addHistory(order, prev, OrderStatus.CANCELLED, historyNote, actor);
 
         // Release reserved stock or restore deducted stock
         boolean releasedRes = inventoryService.releaseReservations(order.getId(), order.getOrderCode(), "Nhả giữ chỗ do hủy đơn", actor);
@@ -663,6 +693,15 @@ public class OrderService {
         for (OrderItem oi : order.getItems()) {
             productRepository.findById(oi.getProductId()).ifPresent(p -> {
                 p.setSoldCount(p.getSoldCount() + oi.getQuantity());
+                productRepository.save(p);
+            });
+        }
+    }
+
+    private void decrementProductSoldCount(Order order) {
+        for (OrderItem oi : order.getItems()) {
+            productRepository.findById(oi.getProductId()).ifPresent(p -> {
+                p.setSoldCount(Math.max(0, p.getSoldCount() - oi.getQuantity()));
                 productRepository.save(p);
             });
         }

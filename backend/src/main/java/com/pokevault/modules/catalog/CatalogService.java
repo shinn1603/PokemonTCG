@@ -5,9 +5,12 @@ import com.pokevault.common.PageResponse;
 import com.pokevault.common.ResourceNotFoundException;
 import com.pokevault.modules.auth.User;
 import com.pokevault.modules.auth.UserRepository;
+import com.pokevault.modules.inventory.InventoryService;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -25,17 +28,20 @@ public class CatalogService {
     private final TcgSetRepository setRepository;
     private final WishlistRepository wishlistRepository;
     private final UserRepository userRepository;
+    private final InventoryService inventoryService;
 
     public CatalogService(ProductRepository productRepository,
                           ProductVariantRepository variantRepository,
                           TcgSetRepository setRepository,
                           WishlistRepository wishlistRepository,
-                          UserRepository userRepository) {
+                          UserRepository userRepository,
+                          InventoryService inventoryService) {
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
         this.setRepository = setRepository;
         this.wishlistRepository = wishlistRepository;
         this.userRepository = userRepository;
+        this.inventoryService = inventoryService;
     }
 
     @Transactional(readOnly = true)
@@ -57,7 +63,6 @@ public class CatalogService {
             int size
     ) {
         Specification<Product> spec = (root, query, cb) -> {
-            query.distinct(true);
             List<Predicate> preds = new ArrayList<>();
             preds.add(cb.isTrue(root.get("active")));
 
@@ -93,33 +98,50 @@ public class CatalogService {
                     || (condition != null && !condition.isBlank())
                     || (gradingCompany != null && !gradingCompany.isBlank())
                     || minPrice != null || maxPrice != null || Boolean.TRUE.equals(inStockOnly);
-            if (needVariantJoin) {
-                Join<Product, ProductVariant> v = root.join("variants", JoinType.INNER);
-                preds.add(cb.isTrue(v.get("active")));
+            if (needVariantJoin && query != null) {
+                Subquery<Long> existSub = query.subquery(Long.class);
+                Root<ProductVariant> v = existSub.from(ProductVariant.class);
+                List<Predicate> vPreds = new ArrayList<>();
+                vPreds.add(cb.equal(v.get("product"), root));
+                vPreds.add(cb.isTrue(v.get("active")));
                 if (language != null && !language.isBlank()) {
-                    preds.add(cb.equal(cb.upper(v.get("language")), language.trim().toUpperCase()));
+                    vPreds.add(cb.equal(cb.upper(v.get("language")), language.trim().toUpperCase()));
                 }
                 if (condition != null && !condition.isBlank()) {
-                    preds.add(cb.equal(cb.upper(v.get("cardCondition")), condition.trim().toUpperCase()));
+                    vPreds.add(cb.equal(cb.upper(v.get("cardCondition")), condition.trim().toUpperCase()));
                 }
                 if (gradingCompany != null && !gradingCompany.isBlank()) {
-                    preds.add(cb.equal(cb.upper(v.get("gradingCompany")), gradingCompany.trim().toUpperCase()));
+                    vPreds.add(cb.equal(cb.upper(v.get("gradingCompany")), gradingCompany.trim().toUpperCase()));
                 }
                 if (minPrice != null) {
-                    preds.add(cb.greaterThanOrEqualTo(v.get("price"), minPrice));
+                    vPreds.add(cb.greaterThanOrEqualTo(v.get("price"), minPrice));
                 }
                 if (maxPrice != null) {
-                    preds.add(cb.lessThanOrEqualTo(v.get("price"), maxPrice));
+                    vPreds.add(cb.lessThanOrEqualTo(v.get("price"), maxPrice));
                 }
                 if (Boolean.TRUE.equals(inStockOnly)) {
-                    preds.add(cb.greaterThan(v.get("availableStock"), 0));
+                    vPreds.add(cb.greaterThan(v.get("availableStock"), 0));
                 }
+                existSub.select(v.get("id")).where(vPreds.toArray(new Predicate[0]));
+                preds.add(cb.exists(existSub));
+            }
+
+            if (("price_asc".equals(sortBy) || "price_desc".equals(sortBy))
+                    && query != null && query.getResultType() != Long.class && query.getResultType() != long.class) {
+                Subquery<BigDecimal> minPriceSub = query.subquery(BigDecimal.class);
+                Root<ProductVariant> sv = minPriceSub.from(ProductVariant.class);
+                minPriceSub.select(cb.min(sv.get("price")))
+                        .where(cb.equal(sv.get("product"), root), cb.isTrue(sv.get("active")));
+                query.orderBy("price_asc".equals(sortBy)
+                        ? List.of(cb.asc(minPriceSub), cb.asc(root.get("id")))
+                        : List.of(cb.desc(minPriceSub), cb.desc(root.get("id"))));
             }
 
             return cb.and(preds.toArray(new Predicate[0]));
         };
 
         Sort sort = switch (sortBy != null ? sortBy : "newest") {
+            case "price_asc", "price_desc" -> Sort.unsorted();
             case "best_selling" -> Sort.by(Sort.Direction.DESC, "soldCount", "id");
             case "rating" -> Sort.by(Sort.Direction.DESC, "ratingAvg", "reviewCount");
             case "name_asc" -> Sort.by(Sort.Direction.ASC, "name");
@@ -132,12 +154,6 @@ public class CatalogService {
         List<CatalogDtos.ProductSummaryResponse> mapped = new ArrayList<>(productPage.getContent().stream()
                 .map(this::toSummary)
                 .toList());
-
-        if ("price_asc".equals(sortBy)) {
-            mapped.sort(Comparator.comparing(CatalogDtos.ProductSummaryResponse::minPrice, Comparator.nullsLast(Comparator.naturalOrder())));
-        } else if ("price_desc".equals(sortBy)) {
-            mapped.sort(Comparator.comparing(CatalogDtos.ProductSummaryResponse::minPrice, Comparator.nullsLast(Comparator.reverseOrder())));
-        }
 
         return new PageResponse<>(
                 mapped,
@@ -270,14 +286,26 @@ public class CatalogService {
     }
 
     @Transactional
-    public CatalogDtos.VariantResponse updateVariant(Long variantId, CatalogDtos.UpdateVariantStockPriceRequest req) {
+    public CatalogDtos.VariantResponse updateVariant(Long variantId, CatalogDtos.UpdateVariantStockPriceRequest req, String actor) {
+        if (req.price() != null && req.price().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("Giá bán phải lớn hơn 0");
+        }
+        if (req.availableStock() != null && req.availableStock() < 0) {
+            throw new BusinessException("Tồn kho không được nhỏ hơn 0");
+        }
         ProductVariant v = variantRepository.findById(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể #" + variantId));
+        int oldStock = v.getAvailableStock();
         if (req.price() != null) v.setPrice(req.price());
         if (req.originalPrice() != null) v.setOriginalPrice(req.originalPrice());
         if (req.availableStock() != null) v.setAvailableStock(req.availableStock());
         if (req.active() != null) v.setActive(req.active());
-        return CatalogDtos.VariantResponse.from(variantRepository.save(v));
+        ProductVariant saved = variantRepository.saveAndFlush(v);
+        if (req.availableStock() != null && req.availableStock() != oldStock) {
+            inventoryService.logManualStockChange(
+                    saved.getId(), saved.getSku(), req.availableStock() - oldStock, req.note(), actor);
+        }
+        return CatalogDtos.VariantResponse.from(saved);
     }
 
     @Transactional

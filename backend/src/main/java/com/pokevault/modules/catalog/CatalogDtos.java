@@ -211,7 +211,8 @@ public final class CatalogDtos {
             @DecimalMin("1000") BigDecimal price,
             BigDecimal originalPrice,
             @Min(0) Integer availableStock,
-            Boolean active
+            Boolean active,
+            String note
     ) {}
 
     public record TcgApiCardPreview(

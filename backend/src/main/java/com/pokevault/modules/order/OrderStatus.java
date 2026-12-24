@@ -26,7 +26,8 @@ public enum OrderStatus {
             case DELIVERED -> Set.of(COMPLETED, RETURN_REQUESTED);
             case RETURN_REQUESTED -> Set.of(RETURN_APPROVED, RETURN_REJECTED);
             case RETURN_APPROVED -> Set.of(REFUNDED);
-            case COMPLETED, CANCELLED, RETURN_REJECTED, REFUNDED -> Set.of();
+            case RETURN_REJECTED -> Set.of(COMPLETED);
+            case COMPLETED, CANCELLED, REFUNDED -> Set.of();
         };
     }
 

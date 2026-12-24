@@ -1,7 +1,9 @@
 package com.pokevault.modules.catalog;
 
 import com.pokevault.common.ApiResponse;
+import com.pokevault.config.CustomUserDetails;
 import jakarta.validation.Valid;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -43,8 +45,10 @@ public class AdminCatalogController {
     @PatchMapping("/variants/{variantId}")
     public ApiResponse<CatalogDtos.VariantResponse> updateVariant(
             @PathVariable Long variantId,
-            @Valid @RequestBody CatalogDtos.UpdateVariantStockPriceRequest req) {
-        return ApiResponse.ok("Cập nhật biến thể thành công", catalogService.updateVariant(variantId, req));
+            @Valid @RequestBody CatalogDtos.UpdateVariantStockPriceRequest req,
+            @AuthenticationPrincipal CustomUserDetails staff) {
+        String actor = staff != null ? staff.getEmail() : "ADMIN";
+        return ApiResponse.ok("Cập nhật biến thể thành công", catalogService.updateVariant(variantId, req, actor));
     }
 
     @GetMapping("/tcg-api/search")

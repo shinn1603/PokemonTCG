@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { FileText, Star, Trash2, CheckCircle2 } from "lucide-react";
+import { FileText, Star, Trash2, CheckCircle2, QrCode, Clock } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { API_BASE, apiFetch, getAccessToken } from "@/lib/api";
 import { Address, OrderRecord, ProductSummary } from "@/lib/types";
@@ -54,6 +54,10 @@ export default function AccountPage() {
   const [reviewItem, setReviewItem] = useState<{ orderItemId: number; productName: string } | null>(null);
   const [revForm, setRevForm] = useState({ rating: 5, content: "", imageUrl: "" });
 
+  const [payOrder, setPayOrder] = useState<OrderRecord | null>(null);
+  const [simulatingPay, setSimulatingPay] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
   const loadAll = useCallback(async () => {
     if (!user) return;
     try {
@@ -73,6 +77,44 @@ export default function AccountPage() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  const hasPendingPayment = orders.some((o) => o.status === "PENDING_PAYMENT") || Boolean(payOrder);
+  useEffect(() => {
+    if (!hasPendingPayment) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [hasPendingPayment]);
+
+  const formatRemaining = (iso?: string) => {
+    if (!iso) return "";
+    const diffSec = Math.floor((new Date(iso).getTime() - nowMs) / 1000);
+    if (diffSec <= 0) return "Hết hạn";
+    const mins = Math.floor(diffSec / 60);
+    const secs = diffSec % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  };
+
+  const simulatePayment = async (orderCode: string, success: boolean) => {
+    setSimulatingPay(true);
+    try {
+      const res = await apiFetch<OrderRecord>(`/api/v1/payments/${orderCode}/simulate`, {
+        method: "POST",
+        body: JSON.stringify({ success })
+      });
+      toast(res.message, success ? "success" : "error");
+      if (success) {
+        setPayOrder(null);
+      } else {
+        setPayOrder(res.data);
+      }
+      await loadAll();
+      await refreshUser();
+    } catch (e: unknown) {
+      toast((e as Error).message, "error");
+    } finally {
+      setSimulatingPay(false);
+    }
+  };
 
   const cancelOrder = async (orderId: number) => {
     const reason = prompt("Nhập lý do hủy đơn:") || "Thay đổi nhu cầu";
@@ -269,7 +311,7 @@ export default function AccountPage() {
                           <div className="text-neutral-500">{it.variantSummary} × {it.quantity}</div>
                         </div>
                         <div className="font-semibold text-black">{formatVnd(it.lineTotal)}</div>
-                        {(o.status === "DELIVERED" || o.status === "COMPLETED") && (
+                        {(o.status === "DELIVERED" || o.status === "COMPLETED" || o.status === "RETURN_REJECTED") && (
                           <button
                             onClick={() => setReviewItem({ orderItemId: it.id, productName: it.productName })}
                             className="px-2.5 py-1 border border-black text-black hover:bg-black hover:text-white text-xs flex items-center gap-1"
@@ -293,15 +335,33 @@ export default function AccountPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-neutral-200">
-                    <div className="text-xs text-neutral-500">
-                      {o.paymentMethod} ({o.paymentStatus}) · Tổng thanh toán:{" "}
-                      <strong className="text-sm text-black">{formatVnd(o.grandTotal)}</strong>
+                    <div className="text-xs text-neutral-500 flex flex-wrap items-center gap-2">
+                      <span>
+                        {o.paymentMethod} ({o.paymentStatus}) · Tổng thanh toán:{" "}
+                        <strong className="text-sm text-black">{formatVnd(o.grandTotal)}</strong>
+                      </span>
+                      {o.status === "PENDING_PAYMENT" && o.paymentExpiresAt && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-neutral-300 bg-[#FAFAFA] text-black text-[11px] font-medium">
+                          <Clock className="w-3 h-3" />
+                          {formatRemaining(o.paymentExpiresAt) === "Hết hạn"
+                            ? "Đã quá hạn giữ chỗ"
+                            : `Giữ chỗ còn: ${formatRemaining(o.paymentExpiresAt)}`}
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {o.status === "PENDING_PAYMENT" && o.paymentInfo && (
+                        <button
+                          onClick={() => setPayOrder(o)}
+                          className="px-3.5 py-1.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <QrCode className="w-3.5 h-3.5" /> Thanh toán VietQR
+                        </button>
+                      )}
                       {(o.status === "PENDING_PAYMENT" || o.status === "PENDING_CONFIRM") && (
                         <button
                           onClick={() => cancelOrder(o.id)}
-                          className="px-3.5 py-1.5 border border-neutral-300 text-neutral-700 hover:border-black hover:text-black text-xs font-medium"
+                          className="px-3.5 py-1.5 border border-neutral-300 text-neutral-700 hover:border-black hover:text-black text-xs font-medium cursor-pointer"
                         >
                           Hủy đơn
                         </button>
@@ -310,17 +370,25 @@ export default function AccountPage() {
                         <>
                           <button
                             onClick={() => setReturnOrder(o)}
-                            className="px-3.5 py-1.5 border border-neutral-300 text-black hover:border-black text-xs font-medium"
+                            className="px-3.5 py-1.5 border border-neutral-300 text-black hover:border-black text-xs font-medium cursor-pointer"
                           >
                             Yêu cầu đổi trả
                           </button>
                           <button
                             onClick={() => completeOrder(o.id)}
-                            className="px-3.5 py-1.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1"
+                            className="px-3.5 py-1.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" /> Đã nhận hàng (+1% điểm)
                           </button>
                         </>
+                      )}
+                      {o.status === "RETURN_REJECTED" && (
+                        <button
+                          onClick={() => completeOrder(o.id)}
+                          className="px-3.5 py-1.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Hoàn tất đơn hàng (+1% điểm)
+                        </button>
                       )}
                     </div>
                   </div>
@@ -403,6 +471,73 @@ export default function AccountPage() {
           ) : (
             wishlist.map((p) => <ProductCard key={p.id} product={p} />)
           )}
+        </div>
+      )}
+
+      {/* VietQR Payment Modal */}
+      {payOrder && payOrder.paymentInfo && (
+        <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="animate-modal-in bg-white border border-neutral-200 max-w-xl w-full p-6 space-y-5 text-xs">
+            <div className="flex items-start justify-between gap-3 border-b border-neutral-200 pb-3">
+              <div>
+                <h3 className="font-semibold text-base text-black flex items-center gap-1.5">
+                  <QrCode className="w-4 h-4" /> Thanh toán VietQR — #{payOrder.orderCode}
+                </h3>
+                {payOrder.paymentExpiresAt && (
+                  <p className="text-neutral-500 mt-0.5 flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" />
+                    {formatRemaining(payOrder.paymentExpiresAt) === "Hết hạn"
+                      ? "Đã quá hạn giữ chỗ 15 phút"
+                      : `Thời gian giữ hàng còn lại: ${formatRemaining(payOrder.paymentExpiresAt)} (đến ${formatDateTime(payOrder.paymentExpiresAt)})`}
+                  </p>
+                )}
+              </div>
+              <button type="button" onClick={() => setPayOrder(null)} className="px-2.5 py-1 border border-neutral-300 hover:border-black cursor-pointer">
+                Đóng
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-5 items-center bg-[#FAFAFA] p-4 border border-neutral-200">
+              <div className="text-center">
+                {payOrder.paymentInfo.qrUrl && (
+                  <img
+                    src={payOrder.paymentInfo.qrUrl}
+                    alt={`VietQR ${payOrder.orderCode}`}
+                    className="w-48 mx-auto border border-neutral-200 bg-white p-2"
+                  />
+                )}
+              </div>
+              <div className="space-y-2 text-neutral-700">
+                <div>Ngân hàng: <strong className="text-black">{payOrder.paymentInfo.bankId}</strong></div>
+                <div>Số tài khoản: <strong className="text-black">{payOrder.paymentInfo.accountNo}</strong></div>
+                <div>Chủ tài khoản: <strong className="text-black">{payOrder.paymentInfo.accountName}</strong></div>
+                <div>Số tiền: <strong className="text-black text-sm">{formatVnd(payOrder.grandTotal)}</strong></div>
+                <div>Nội dung: <code className="bg-white border border-neutral-300 px-2 py-0.5 font-semibold text-black">{payOrder.paymentInfo.transferContent}</code></div>
+
+                <div className="pt-3 border-t border-neutral-200 space-y-2">
+                  <div className="text-[11px] text-neutral-500">Mô phỏng phản hồi thanh toán:</div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={simulatingPay}
+                      onClick={() => simulatePayment(payOrder.orderCode, true)}
+                      className="flex-1 py-2 bg-black hover:bg-neutral-800 text-white font-medium disabled:opacity-50 cursor-pointer"
+                    >
+                      Đã thanh toán
+                    </button>
+                    <button
+                      type="button"
+                      disabled={simulatingPay}
+                      onClick={() => simulatePayment(payOrder.orderCode, false)}
+                      className="flex-1 py-2 border border-neutral-300 bg-white hover:border-black text-black font-medium disabled:opacity-50 cursor-pointer"
+                    >
+                      Thất bại
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
