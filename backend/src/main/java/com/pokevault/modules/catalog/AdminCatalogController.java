@@ -7,6 +7,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/admin/catalog")
@@ -25,9 +26,27 @@ public class AdminCatalogController {
         return ApiResponse.ok(catalogService.adminListProducts());
     }
 
+    @GetMapping("/sets")
+    public ApiResponse<List<CatalogDtos.SetResponse>> listSets() {
+        return ApiResponse.ok(catalogService.listAllSets());
+    }
+
     @PostMapping("/sets")
     public ApiResponse<CatalogDtos.SetResponse> createSet(@Valid @RequestBody CatalogDtos.CreateSetRequest req) {
         return ApiResponse.ok("Tạo Set TCG thành công", catalogService.createSet(req));
+    }
+
+    @PutMapping("/sets/{id}")
+    public ApiResponse<CatalogDtos.SetResponse> updateSet(
+            @PathVariable Long id,
+            @Valid @RequestBody CatalogDtos.CreateSetRequest req) {
+        return ApiResponse.ok("Cập nhật Set TCG thành công", catalogService.updateSet(id, req));
+    }
+
+    @DeleteMapping("/sets/{id}")
+    public ApiResponse<Void> deleteSet(@PathVariable Long id) {
+        catalogService.deleteSet(id);
+        return ApiResponse.ok("Đã xóa Set TCG", null);
     }
 
     @PostMapping("/products")
@@ -42,6 +61,26 @@ public class AdminCatalogController {
         return ApiResponse.ok("Cập nhật sản phẩm thành công", catalogService.updateProduct(id, req));
     }
 
+    @PatchMapping("/products/{id}/toggle")
+    public ApiResponse<CatalogDtos.ProductDetailResponse> toggleProduct(@PathVariable Long id) {
+        return ApiResponse.ok("Đã cập nhật trạng thái hiển thị sản phẩm", catalogService.toggleProductActive(id));
+    }
+
+    @DeleteMapping("/products/{id}")
+    public ApiResponse<Map<String, Object>> deleteProduct(@PathVariable Long id) {
+        Map<String, Object> result = catalogService.deleteOrDeactivateProduct(id);
+        return ApiResponse.ok((String) result.get("message"), result);
+    }
+
+    @PostMapping("/products/{productId}/variants")
+    public ApiResponse<CatalogDtos.VariantResponse> addVariant(
+            @PathVariable Long productId,
+            @Valid @RequestBody CatalogDtos.VariantRequest req,
+            @AuthenticationPrincipal CustomUserDetails staff) {
+        String actor = staff != null ? staff.getEmail() : "ADMIN";
+        return ApiResponse.ok("Đã thêm biến thể SKU mới", catalogService.addVariantToProduct(productId, req, actor));
+    }
+
     @PatchMapping("/variants/{variantId}")
     public ApiResponse<CatalogDtos.VariantResponse> updateVariant(
             @PathVariable Long variantId,
@@ -49,6 +88,12 @@ public class AdminCatalogController {
             @AuthenticationPrincipal CustomUserDetails staff) {
         String actor = staff != null ? staff.getEmail() : "ADMIN";
         return ApiResponse.ok("Cập nhật biến thể thành công", catalogService.updateVariant(variantId, req, actor));
+    }
+
+    @DeleteMapping("/variants/{variantId}")
+    public ApiResponse<Map<String, Object>> deleteVariant(@PathVariable Long variantId) {
+        Map<String, Object> result = catalogService.deleteOrDeactivateVariant(variantId);
+        return ApiResponse.ok((String) result.get("message"), result);
     }
 
     @GetMapping("/tcg-api/search")

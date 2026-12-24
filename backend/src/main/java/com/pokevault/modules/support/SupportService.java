@@ -30,6 +30,7 @@ interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
 
 interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
     List<ChatMessage> findByRoomIdOrderByCreatedAtAsc(Long roomId);
+    long countByRoomIdAndSenderRoleAndReadFalse(Long roomId, String senderRole);
 }
 
 @Service
@@ -57,7 +58,9 @@ public class SupportService {
     }
 
     public record ChatRoomDto(Long id, Long customerId, String customerName, String customerEmail,
-                              String subject, String status, LocalDateTime lastMessageAt) {}
+                              String subject, String status, long unreadCount, LocalDateTime lastMessageAt) {}
+
+    public record UpdateRoomStatusRequest(@NotBlank String status) {}
 
     public record ChatMessageDto(Long id, Long roomId, Long senderId, String senderName,
                                  String senderRole, String content, String imageUrl, LocalDateTime createdAt) {}
@@ -93,7 +96,7 @@ public class SupportService {
         return roomRepository.findAllByOrderByLastMessageAtDesc().stream().map(this::toRoomDto).toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<ChatMessageDto> getMessages(Long roomId, Long requesterId, RoleName requesterRole) {
         ChatRoom room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phòng chat #" + roomId));
@@ -101,7 +104,32 @@ public class SupportService {
         if (!isStaff && !room.getCustomer().getId().equals(requesterId)) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem phòng chat này");
         }
-        return messageRepository.findByRoomIdOrderByCreatedAtAsc(roomId).stream().map(this::toMessageDto).toList();
+        List<ChatMessage> msgs = messageRepository.findByRoomIdOrderByCreatedAtAsc(roomId);
+        if (isStaff) {
+            boolean changed = false;
+            for (ChatMessage m : msgs) {
+                if ("CUSTOMER".equals(m.getSenderRole()) && !Boolean.TRUE.equals(m.getRead())) {
+                    m.setRead(true);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                messageRepository.saveAll(msgs);
+            }
+        }
+        return msgs.stream().map(this::toMessageDto).toList();
+    }
+
+    @Transactional
+    public ChatRoomDto toggleRoomStatus(Long roomId, String status) {
+        String normalized = status != null ? status.trim().toUpperCase() : "";
+        if (!"OPEN".equals(normalized) && !"CLOSED".equals(normalized)) {
+            throw new BusinessException("Trạng thái hội thoại phải là OPEN hoặc CLOSED");
+        }
+        ChatRoom room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phòng chat #" + roomId));
+        room.setStatus(normalized);
+        return toRoomDto(roomRepository.save(room));
     }
 
     @Transactional
@@ -245,8 +273,9 @@ public class SupportService {
     }
 
     private ChatRoomDto toRoomDto(ChatRoom r) {
+        long unread = messageRepository.countByRoomIdAndSenderRoleAndReadFalse(r.getId(), "CUSTOMER");
         return new ChatRoomDto(r.getId(), r.getCustomer().getId(), r.getCustomer().getFullName(),
-                r.getCustomer().getEmail(), r.getSubject(), r.getStatus(), r.getLastMessageAt());
+                r.getCustomer().getEmail(), r.getSubject(), r.getStatus(), unread, r.getLastMessageAt());
     }
 
     private ChatMessageDto toMessageDto(ChatMessage m) {

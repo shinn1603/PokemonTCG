@@ -7,6 +7,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 public class PromotionController {
@@ -60,9 +61,38 @@ public class PromotionController {
         return ApiResponse.ok(promotionService.toggleVoucherActive(id));
     }
 
+    @PutMapping("/api/v1/admin/vouchers/{id}")
+    public ApiResponse<PromotionService.VoucherResponse> adminUpdateVoucher(
+            @PathVariable Long id,
+            @Valid @RequestBody PromotionService.CreateVoucherRequest req) {
+        return ApiResponse.ok("Cập nhật voucher thành công", promotionService.updateVoucher(id, req));
+    }
+
+    @DeleteMapping("/api/v1/admin/vouchers/{id}")
+    public ApiResponse<Void> adminDeleteVoucher(@PathVariable Long id) {
+        promotionService.deleteVoucher(id);
+        return ApiResponse.ok("Đã xóa voucher", null);
+    }
+
+    @GetMapping("/api/v1/admin/flash-sales")
+    public ApiResponse<List<PromotionService.FlashSaleResponse>> adminListFlashSales() {
+        return ApiResponse.ok(promotionService.listAdminFlashSales());
+    }
+
     @PostMapping("/api/v1/admin/flash-sales")
     public ApiResponse<PromotionService.FlashSaleResponse> adminCreateFlashSale(
             @Valid @RequestBody PromotionService.CreateFlashSaleRequest req) {
         return ApiResponse.ok("Tạo đợt Flash Sale thành công", promotionService.createFlashSale(req));
+    }
+
+    @PatchMapping("/api/v1/admin/flash-sales/{id}/toggle")
+    public ApiResponse<PromotionService.FlashSaleResponse> adminToggleFlashSale(@PathVariable Long id) {
+        return ApiResponse.ok("Đã cập nhật trạng thái Flash Sale", promotionService.toggleFlashSaleActive(id));
+    }
+
+    @DeleteMapping("/api/v1/admin/flash-sales/{id}")
+    public ApiResponse<Map<String, Object>> adminDeleteFlashSale(@PathVariable Long id) {
+        Map<String, Object> result = promotionService.deleteOrDeactivateFlashSale(id);
+        return ApiResponse.ok((String) result.get("message"), result);
     }
 }

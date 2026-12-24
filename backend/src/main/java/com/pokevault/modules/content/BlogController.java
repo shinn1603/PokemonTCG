@@ -47,11 +47,29 @@ public class BlogController {
         return ApiResponse.ok(msg, dto);
     }
 
+    @GetMapping("/api/v1/admin/blog/posts")
+    public ApiResponse<List<BlogService.AdminPostDto>> adminListPosts() {
+        return ApiResponse.ok(blogService.listAllPostsForAdmin());
+    }
+
     @PostMapping("/api/v1/admin/blog/posts")
     public ApiResponse<BlogService.PostSummaryDto> adminCreatePost(
             @AuthenticationPrincipal CustomUserDetails staff,
             @Valid @RequestBody BlogService.CreatePostRequest req) {
         return ApiResponse.ok("Đăng bài viết thành công", blogService.createPost(staff.getId(), req));
+    }
+
+    @PutMapping("/api/v1/admin/blog/posts/{id}")
+    public ApiResponse<BlogService.AdminPostDto> adminUpdatePost(
+            @PathVariable Long id,
+            @Valid @RequestBody BlogService.CreatePostRequest req) {
+        return ApiResponse.ok("Đã cập nhật bài viết", blogService.updatePost(id, req));
+    }
+
+    @DeleteMapping("/api/v1/admin/blog/posts/{id}")
+    public ApiResponse<Void> adminDeletePost(@PathVariable Long id) {
+        blogService.deletePost(id);
+        return ApiResponse.ok("Đã xóa bài viết", null);
     }
 
     @GetMapping("/api/v1/admin/blog/comments")
@@ -64,5 +82,11 @@ public class BlogController {
             @PathVariable Long id,
             @Valid @RequestBody BlogService.ModerateCommentRequest req) {
         return ApiResponse.ok("Đã cập nhật kiểm duyệt bình luận", blogService.moderateComment(id, req));
+    }
+
+    @DeleteMapping("/api/v1/admin/blog/comments/{id}")
+    public ApiResponse<Void> adminDeleteComment(@PathVariable Long id) {
+        blogService.deleteComment(id);
+        return ApiResponse.ok("Đã xóa bình luận", null);
     }
 }

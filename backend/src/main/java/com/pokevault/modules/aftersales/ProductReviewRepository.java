@@ -8,4 +8,5 @@ public interface ProductReviewRepository extends JpaRepository<ProductReview, Lo
     boolean existsByOrderItemId(Long orderItemId);
     List<ProductReview> findByProductIdAndStatusOrderByCreatedAtDesc(Long productId, String status);
     List<ProductReview> findByUserIdOrderByCreatedAtDesc(Long userId);
+    List<ProductReview> findAllByOrderByCreatedAtDesc();
 }

@@ -72,6 +72,11 @@ public class BlogService {
                                 List<CatalogDtos.ProductSummaryResponse> relatedProducts,
                                 List<CommentDto> comments) {}
 
+    public record AdminPostDto(Long id, String slug, String title, String excerpt, String content,
+                               String featuredImageUrl, CategoryDto category, String authorName,
+                               String tagsCsv, String status, Long viewCount,
+                               LocalDateTime publishedAt, LocalDateTime createdAt) {}
+
     public record CreatePostRequest(@NotBlank String title, String slug, String excerpt, @NotBlank String content,
                                     String featuredImageUrl, String metaTitle, String metaDescription,
                                     Long categoryId, String tagsCsv, String status, List<Long> relatedProductIds) {}
@@ -165,6 +170,67 @@ public class BlogService {
             post.setRelatedProducts(productRepository.findAllById(req.relatedProductIds()));
         }
         return toSummary(postRepository.save(post));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminPostDto> listAllPostsForAdmin() {
+        return postRepository.findAll(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "id"))
+                .stream().map(this::toAdminPostDto).toList();
+    }
+
+    @Transactional
+    public AdminPostDto updatePost(Long postId, CreatePostRequest req) {
+        BlogPost post = postRepository.findById(postId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài viết #" + postId));
+        if (req.slug() != null && !req.slug().isBlank()) {
+            post.setSlug(req.slug().trim().toLowerCase());
+        }
+        post.setTitle(req.title().trim());
+        post.setExcerpt(req.excerpt());
+        post.setContent(req.content());
+        post.setFeaturedImageUrl(req.featuredImageUrl());
+        post.setMetaTitle(req.metaTitle() != null ? req.metaTitle() : req.title());
+        post.setMetaDescription(req.metaDescription() != null ? req.metaDescription() : req.excerpt());
+        if (req.categoryId() != null) {
+            categoryRepository.findById(req.categoryId()).ifPresent(post::setCategory);
+        } else {
+            post.setCategory(null);
+        }
+        post.setTagsCsv(req.tagsCsv());
+        String nextStatus = req.status() != null ? req.status().toUpperCase() : post.getStatus();
+        post.setStatus(nextStatus);
+        if ("PUBLISHED".equals(nextStatus) && post.getPublishedAt() == null) {
+            post.setPublishedAt(LocalDateTime.now());
+        }
+        if (req.relatedProductIds() != null) {
+            post.setRelatedProducts(productRepository.findAllById(req.relatedProductIds()));
+        }
+        return toAdminPostDto(postRepository.save(post));
+    }
+
+    @Transactional
+    public void deletePost(Long postId) {
+        if (!postRepository.existsById(postId)) {
+            throw new ResourceNotFoundException("Không tìm thấy bài viết #" + postId);
+        }
+        postRepository.deleteById(postId);
+    }
+
+    @Transactional
+    public void deleteComment(Long commentId) {
+        if (!commentRepository.existsById(commentId)) {
+            throw new ResourceNotFoundException("Không tìm thấy bình luận #" + commentId);
+        }
+        commentRepository.deleteById(commentId);
+    }
+
+    private AdminPostDto toAdminPostDto(BlogPost p) {
+        CategoryDto cat = p.getCategory() != null
+                ? new CategoryDto(p.getCategory().getId(), p.getCategory().getSlug(), p.getCategory().getName(), p.getCategory().getDescription())
+                : null;
+        return new AdminPostDto(p.getId(), p.getSlug(), p.getTitle(), p.getExcerpt(), p.getContent(),
+                p.getFeaturedImageUrl(), cat, p.getAuthor().getFullName(), p.getTagsCsv(),
+                p.getStatus(), p.getViewCount(), p.getPublishedAt(), p.getCreatedAt());
     }
 
     @Transactional(readOnly = true)

@@ -5,7 +5,9 @@ import com.pokevault.common.PageResponse;
 import com.pokevault.common.ResourceNotFoundException;
 import com.pokevault.modules.auth.User;
 import com.pokevault.modules.auth.UserRepository;
+import com.pokevault.modules.inventory.InventoryLogRepository;
 import com.pokevault.modules.inventory.InventoryService;
+import com.pokevault.modules.order.OrderItemRepository;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -29,19 +31,25 @@ public class CatalogService {
     private final WishlistRepository wishlistRepository;
     private final UserRepository userRepository;
     private final InventoryService inventoryService;
+    private final InventoryLogRepository inventoryLogRepository;
+    private final OrderItemRepository orderItemRepository;
 
     public CatalogService(ProductRepository productRepository,
                           ProductVariantRepository variantRepository,
                           TcgSetRepository setRepository,
                           WishlistRepository wishlistRepository,
                           UserRepository userRepository,
-                          InventoryService inventoryService) {
+                          InventoryService inventoryService,
+                          InventoryLogRepository inventoryLogRepository,
+                          OrderItemRepository orderItemRepository) {
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
         this.setRepository = setRepository;
         this.wishlistRepository = wishlistRepository;
         this.userRepository = userRepository;
         this.inventoryService = inventoryService;
+        this.inventoryLogRepository = inventoryLogRepository;
+        this.orderItemRepository = orderItemRepository;
     }
 
     @Transactional(readOnly = true)
@@ -306,6 +314,115 @@ public class CatalogService {
                     saved.getId(), saved.getSku(), req.availableStock() - oldStock, req.note(), actor);
         }
         return CatalogDtos.VariantResponse.from(saved);
+    }
+
+    @Transactional
+    public CatalogDtos.ProductDetailResponse toggleProductActive(Long productId) {
+        Product p = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm #" + productId));
+        p.setActive(!Boolean.TRUE.equals(p.getActive()));
+        return toDetail(productRepository.save(p));
+    }
+
+    @Transactional
+    public Map<String, Object> deleteOrDeactivateProduct(Long productId) {
+        Product p = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm #" + productId));
+        boolean hasOrders = orderItemRepository.existsByProductId(productId);
+        boolean hasLogs = p.getVariants().stream().anyMatch(v -> inventoryLogRepository.existsByVariantId(v.getId()));
+        if (hasOrders || hasLogs) {
+            p.setActive(false);
+            productRepository.save(p);
+            return Map.of(
+                    "softDeleted", true,
+                    "message", "Sản phẩm đã có lịch sử đơn hàng hoặc nhật ký kho, đã chuyển sang trạng thái Ẩn"
+            );
+        }
+        productRepository.delete(p);
+        return Map.of(
+                "softDeleted", false,
+                "message", "Đã xóa vĩnh viễn sản phẩm khỏi kho"
+        );
+    }
+
+    @Transactional
+    public CatalogDtos.VariantResponse addVariantToProduct(Long productId, CatalogDtos.VariantRequest vr, String actor) {
+        Product p = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm #" + productId));
+        String sku = vr.sku().trim().toUpperCase();
+        if (variantRepository.existsBySku(sku)) {
+            throw new BusinessException("Mã SKU đã tồn tại: " + sku);
+        }
+        ProductVariant v = new ProductVariant();
+        v.setProduct(p);
+        v.setSku(sku);
+        v.setLanguage(vr.language().trim().toUpperCase());
+        v.setFinish(vr.finish().trim().toUpperCase());
+        v.setCardCondition(vr.cardCondition().trim().toUpperCase());
+        v.setGradingCompany(vr.gradingCompany() != null && !vr.gradingCompany().isBlank() ? vr.gradingCompany().trim().toUpperCase() : null);
+        v.setGradeScore(vr.gradeScore() != null && !vr.gradeScore().isBlank() ? vr.gradeScore().trim() : null);
+        v.setCertNumber(vr.certNumber() != null && !vr.certNumber().isBlank() ? vr.certNumber().trim() : null);
+        v.setPrice(vr.price());
+        v.setOriginalPrice(vr.originalPrice() != null ? vr.originalPrice() : vr.price());
+        v.setAvailableStock(vr.availableStock());
+        if (vr.lowStockThreshold() != null) v.setLowStockThreshold(vr.lowStockThreshold());
+        v.setActive(true);
+        ProductVariant saved = variantRepository.saveAndFlush(v);
+        if (saved.getAvailableStock() > 0) {
+            inventoryService.logManualStockChange(saved.getId(), saved.getSku(), saved.getAvailableStock(), "Khởi tạo tồn kho SKU mới", actor);
+        }
+        return CatalogDtos.VariantResponse.from(saved);
+    }
+
+    @Transactional
+    public Map<String, Object> deleteOrDeactivateVariant(Long variantId) {
+        ProductVariant v = variantRepository.findById(variantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể #" + variantId));
+        boolean hasOrders = orderItemRepository.existsByVariantId(variantId);
+        boolean hasLogs = inventoryLogRepository.existsByVariantId(variantId);
+        if (hasOrders || hasLogs) {
+            v.setActive(false);
+            variantRepository.save(v);
+            return Map.of(
+                    "softDeleted", true,
+                    "message", "SKU đã có lịch sử đơn hàng hoặc nhật ký kho, đã chuyển sang Tạm ngưng"
+            );
+        }
+        v.getProduct().getVariants().remove(v);
+        variantRepository.delete(v);
+        return Map.of(
+                "softDeleted", false,
+                "message", "Đã xóa biến thể SKU"
+        );
+    }
+
+    @Transactional
+    public CatalogDtos.SetResponse updateSet(Long setId, CatalogDtos.CreateSetRequest req) {
+        TcgSet set = setRepository.findById(setId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bộ mở rộng #" + setId));
+        String code = req.code().trim().toUpperCase();
+        if (!set.getCode().equalsIgnoreCase(code) && setRepository.findByCodeIgnoreCase(code).isPresent()) {
+            throw new BusinessException("Mã Set đã tồn tại: " + code);
+        }
+        set.setCode(code);
+        set.setName(req.name().trim());
+        set.setSeries(req.series().trim());
+        set.setReleaseDate(req.releaseDate());
+        set.setTotalCards(req.totalCards());
+        set.setLogoUrl(req.logoUrl());
+        set.setSymbolUrl(req.symbolUrl());
+        return CatalogDtos.SetResponse.from(setRepository.save(set));
+    }
+
+    @Transactional
+    public void deleteSet(Long setId) {
+        if (!setRepository.existsById(setId)) {
+            throw new ResourceNotFoundException("Không tìm thấy bộ mở rộng #" + setId);
+        }
+        if (productRepository.existsByTcgSetId(setId)) {
+            throw new BusinessException("Bộ mở rộng đang có sản phẩm liên kết, không thể xóa");
+        }
+        setRepository.deleteById(setId);
     }
 
     @Transactional

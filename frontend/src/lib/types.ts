@@ -197,6 +197,7 @@ export interface FlashSale {
   description?: string;
   startTime: string;
   endTime: string;
+  active?: boolean;
   status: string;
   items: FlashSaleItem[];
 }

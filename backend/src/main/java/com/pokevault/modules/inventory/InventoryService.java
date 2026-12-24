@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class InventoryService {
@@ -112,6 +114,32 @@ public class InventoryService {
         String changeType = delta > 0 ? "RESTOCK" : "MANUAL_ADJUST";
         String finalNote = (note != null && !note.isBlank()) ? note.trim() : (delta > 0 ? "Nhập bổ sung tồn kho" : "Điều chỉnh giảm tồn kho");
         recordLog(variantId, changeType, delta, sku, finalNote, actor != null ? actor : "ADMIN");
+    }
+
+    public record InventoryLogDto(
+            Long id, Long variantId, String sku, String productName,
+            String changeType, Integer quantityDelta, String referenceCode,
+            String note, String createdBy, LocalDateTime createdAt
+    ) {}
+
+    @Transactional(readOnly = true)
+    public List<InventoryLogDto> listRecentLogs(Long variantId) {
+        List<InventoryLog> logs = variantId != null
+                ? logRepository.findTop50ByVariantIdOrderByCreatedAtDesc(variantId)
+                : logRepository.findTop100ByOrderByCreatedAtDesc();
+        List<Long> variantIds = logs.stream().map(InventoryLog::getVariantId).distinct().toList();
+        Map<Long, ProductVariant> variantMap = variantRepository.findAllById(variantIds).stream()
+                .collect(Collectors.toMap(ProductVariant::getId, v -> v));
+        return logs.stream().map(l -> {
+            ProductVariant v = variantMap.get(l.getVariantId());
+            return new InventoryLogDto(
+                    l.getId(), l.getVariantId(),
+                    v != null ? v.getSku() : ("#" + l.getVariantId()),
+                    v != null ? v.getProduct().getName() : "—",
+                    l.getChangeType(), l.getQuantityDelta(), l.getReferenceCode(),
+                    l.getNote(), l.getCreatedBy(), l.getCreatedAt()
+            );
+        }).toList();
     }
 
     public List<StockReservation> findExpiredActiveReservations() {

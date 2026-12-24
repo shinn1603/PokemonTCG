@@ -11,6 +11,7 @@ import com.pokevault.modules.catalog.CatalogDtos;
 import com.pokevault.modules.catalog.CatalogService;
 import com.pokevault.modules.catalog.Product;
 import com.pokevault.modules.catalog.ProductRepository;
+import com.pokevault.modules.catalog.ProductType;
 import com.pokevault.modules.catalog.ProductVariant;
 import com.pokevault.modules.catalog.ProductVariantRepository;
 import com.pokevault.modules.inventory.InventoryLog;
@@ -21,6 +22,7 @@ import com.pokevault.modules.order.OrderDtos;
 import com.pokevault.modules.order.OrderRepository;
 import com.pokevault.modules.order.OrderService;
 import com.pokevault.modules.order.OrderStatus;
+import com.pokevault.modules.promotion.PromotionService;
 import com.pokevault.modules.promotion.Voucher;
 import com.pokevault.modules.promotion.VoucherRepository;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -50,6 +53,7 @@ class BusinessRulesIntegrationTest {
     @Autowired private CatalogService catalogService;
     @Autowired private ProductRepository productRepository;
     @Autowired private InventoryLogRepository inventoryLogRepository;
+    @Autowired private PromotionService promotionService;
 
     @Test
     void testOversellProtectionOnRarePsa10Slab() {
@@ -298,6 +302,69 @@ class BusinessRulesIntegrationTest {
                 orderService.verifyPaymentSimulateAccess(placed.orderCode(), owner.getId(), false));
         assertDoesNotThrow(() ->
                 orderService.verifyPaymentSimulateAccess(placed.orderCode(), stranger.getId(), true));
+    }
+
+    @Test
+    void testAdminSoftVsHardDeleteForProductAndVoucherAndReviewModeration() {
+        // 1. Fresh unused product -> hard deleted
+        CatalogDtos.ProductDetailResponse fresh = catalogService.createProduct(new CatalogDtos.UpsertProductRequest(
+                "Test Unused Card", null, ProductType.SINGLE, null, "Short", "Desc", "https://example.com/x.png",
+                false, false, null, null, null,
+                List.of(new CatalogDtos.VariantRequest("UNUSED-SKU-999", "EN", "HOLO", "NM", null, null, null,
+                        BigDecimal.valueOf(50000), BigDecimal.valueOf(50000), 0, 3)),
+                null
+        ));
+        Map<String, Object> hardRes = catalogService.deleteOrDeactivateProduct(fresh.id());
+        assertEquals(false, hardRes.get("softDeleted"));
+        assertFalse(productRepository.existsById(fresh.id()));
+
+        // 2. Product with existing order/inventory logs -> soft deleted (active = false)
+        User orderOwner = registerFreshCustomer("softprod");
+        ProductVariant existingVar = variantRepository.findBySku("ACC-UP-TOPLOADER-25").orElseThrow();
+        orderService.placeOrder(orderOwner.getId(), directOrderReq(existingVar.getId(), 1, "VIETQR", null, null, 0L));
+        Long prodId = existingVar.getProduct().getId();
+        Map<String, Object> softRes = catalogService.deleteOrDeactivateProduct(prodId);
+        assertEquals(true, softRes.get("softDeleted"));
+        Product afterSoft = productRepository.findById(prodId).orElseThrow();
+        assertEquals(false, afterSoft.getActive());
+        afterSoft.setActive(true);
+        productRepository.save(afterSoft);
+
+        // 3. Unused voucher -> hard deleted; used voucher -> blocked
+        LocalDateTime now = LocalDateTime.now();
+        PromotionService.VoucherResponse tempV = promotionService.createVoucher(new PromotionService.CreateVoucherRequest(
+                "TEMPDELETE1", "Temp Voucher", "Desc", "FIXED_AMOUNT", "ALL", null,
+                BigDecimal.valueOf(10000), null, BigDecimal.valueOf(50000), 10, 1,
+                now.minusDays(1), now.plusDays(10)
+        ));
+        assertDoesNotThrow(() -> promotionService.deleteVoucher(tempV.id()));
+        assertTrue(voucherRepository.findByCodeIgnoreCase("TEMPDELETE1").isEmpty());
+
+        User u = registerFreshCustomer("vouchdel");
+        ProductVariant etb = variantRepository.findBySku("SEAL-151-ETB-EN").orElseThrow();
+        PromotionService.VoucherResponse usedV = promotionService.createVoucher(new PromotionService.CreateVoucherRequest(
+                "USEDDELETE1", "Used Voucher", "Desc", "FIXED_AMOUNT", "ALL", null,
+                BigDecimal.valueOf(20000), null, BigDecimal.valueOf(100000), 10, 1,
+                now.minusDays(1), now.plusDays(10)
+        ));
+        orderService.placeOrder(u.getId(), directOrderReq(etb.getId(), 1, "VIETQR", "USEDDELETE1", null, 0L));
+        assertThrows(BusinessException.class, () -> promotionService.deleteVoucher(usedV.id()));
+
+        // 4. Review moderation recalculates product ratingAvg
+        User revUser = registerFreshCustomer("revmod");
+        ProductVariant binder = variantRepository.findBySku("ACC-VAULTX-9P-BLK").orElseThrow();
+        OrderDtos.OrderResponse ord = orderService.placeOrder(revUser.getId(), directOrderReq(binder.getId(), 1, "VIETQR", null, null, 0L));
+        orderService.handlePaymentWebhook("VIETQR", new OrderDtos.PaymentWebhookRequest(
+                ord.orderCode(), "PAY-REVMOD", "IDEM-REVMOD-" + ord.orderCode(), ord.grandTotal(), true, "{}"
+        ));
+        orderService.packOrder(ord.id(), new OrderDtos.PackingChecklistRequest(true, true, true, true, true, null, "OK"), "warehouse@pokevault.vn");
+        orderService.shipOrder(ord.id(), new OrderDtos.ShipOrderRequest("GHN", "GHNREV1", null), "warehouse@pokevault.vn");
+        orderService.markDelivered(ord.id(), "warehouse@pokevault.vn");
+        AftersalesService.ReviewResponse rev = aftersalesService.submitReview(revUser.getId(),
+                new AftersalesService.CreateReviewRequest(ord.items().get(0).id(), 1, "Đánh giá thử nghiệm để kiểm tra ẩn!", null, null));
+        AftersalesService.AdminReviewResponse hidden = aftersalesService.moderateReview(rev.id(), "HIDDEN");
+        assertEquals("HIDDEN", hidden.status());
+        assertEquals(0, productRepository.findById(binder.getProduct().getId()).orElseThrow().getReviewCount());
     }
 
     private User registerFreshCustomer(String prefix) {

@@ -54,4 +54,16 @@ public class AftersalesController {
             @Valid @RequestBody AftersalesService.CreateReviewRequest req) {
         return ApiResponse.ok("Đánh giá thành công và đã cộng PokéPoint!", aftersalesService.submitReview(user.getId(), req));
     }
+
+    @GetMapping("/api/v1/admin/reviews")
+    public ApiResponse<List<AftersalesService.AdminReviewResponse>> adminListReviews() {
+        return ApiResponse.ok(aftersalesService.listAllReviewsForAdmin());
+    }
+
+    @PatchMapping("/api/v1/admin/reviews/{id}")
+    public ApiResponse<AftersalesService.AdminReviewResponse> adminModerateReview(
+            @PathVariable Long id,
+            @Valid @RequestBody AftersalesService.ModerateReviewRequest req) {
+        return ApiResponse.ok("Đã cập nhật trạng thái đánh giá", aftersalesService.moderateReview(id, req.status()));
+    }
 }

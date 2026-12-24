@@ -98,6 +98,15 @@ public class AftersalesService {
             Long pointsAwarded, LocalDateTime createdAt
     ) {}
 
+    public record AdminReviewResponse(
+            Long id, Long productId, String productName, Long orderItemId,
+            String userName, String userEmail, Integer rating, String content,
+            List<String> imageUrls, String videoUrl, Long pointsAwarded,
+            String status, LocalDateTime createdAt
+    ) {}
+
+    public record ModerateReviewRequest(@NotBlank String status) {}
+
     @Transactional
     public ReturnRequestResponse submitReturnRequest(Long userId, CreateReturnRequest req) {
         Order order = orderRepository.findByIdAndUserId(req.orderId(), userId)
@@ -284,6 +293,36 @@ public class AftersalesService {
     public List<ReviewResponse> listProductReviews(Long productId) {
         return reviewRepository.findByProductIdAndStatusOrderByCreatedAtDesc(productId, "APPROVED")
                 .stream().map(this::toReviewResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminReviewResponse> listAllReviewsForAdmin() {
+        return reviewRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(r -> new AdminReviewResponse(
+                        r.getId(), r.getProduct().getId(), r.getProduct().getName(),
+                        r.getOrderItemId(), r.getUser().getFullName(), r.getUser().getEmail(),
+                        r.getRating(), r.getContent(), JsonUtils.fromJsonList(r.getImageUrlsJson()),
+                        r.getVideoUrl(), r.getPointsAwarded(), r.getStatus(), r.getCreatedAt()
+                )).toList();
+    }
+
+    @Transactional
+    public AdminReviewResponse moderateReview(Long reviewId, String status) {
+        String normalized = status != null ? status.trim().toUpperCase() : "";
+        if (!"APPROVED".equals(normalized) && !"HIDDEN".equals(normalized)) {
+            throw new BusinessException("Trạng thái kiểm duyệt phải là APPROVED hoặc HIDDEN");
+        }
+        ProductReview r = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đánh giá #" + reviewId));
+        r.setStatus(normalized);
+        r = reviewRepository.save(r);
+        recalculateProductRating(r.getProduct());
+        return new AdminReviewResponse(
+                r.getId(), r.getProduct().getId(), r.getProduct().getName(),
+                r.getOrderItemId(), r.getUser().getFullName(), r.getUser().getEmail(),
+                r.getRating(), r.getContent(), JsonUtils.fromJsonList(r.getImageUrlsJson()),
+                r.getVideoUrl(), r.getPointsAwarded(), r.getStatus(), r.getCreatedAt()
+        );
     }
 
     private void recalculateProductRating(Product product) {

@@ -138,6 +138,18 @@ public class LoyaltyService {
 
     @Transactional
     public long spendPoints(Long userId, long amount, String refType, String refId, String note) {
+        return deductPoints(userId, amount, "SPEND_ORDER", refType, refId, note);
+    }
+
+    @Transactional
+    public long adjustPoints(Long userId, long delta, String actor, String note) {
+        if (delta > 0) {
+            return creditPoints(userId, delta, "ADMIN_ADJUST", "ADMIN", actor, note);
+        }
+        return deductPoints(userId, Math.abs(delta), "ADMIN_ADJUST", "ADMIN", actor, note);
+    }
+
+    private long deductPoints(Long userId, long amount, String txType, String refType, String refId, String note) {
         if (amount <= 0) return getBalance(userId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
@@ -150,7 +162,7 @@ public class LoyaltyService {
 
         PointTransaction tx = new PointTransaction();
         tx.setUser(user);
-        tx.setTxType("SPEND_ORDER");
+        tx.setTxType(txType);
         tx.setAmount(-amount);
         tx.setBalanceAfter(newBalance);
         tx.setReferenceType(refType);

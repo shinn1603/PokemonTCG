@@ -7,6 +7,7 @@ import com.pokevault.modules.auth.UserRepository;
 import com.pokevault.modules.catalog.Product;
 import com.pokevault.modules.catalog.ProductVariant;
 import com.pokevault.modules.catalog.ProductVariantRepository;
+import com.pokevault.modules.order.OrderItemRepository;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -18,6 +19,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,6 +34,7 @@ public class PromotionService {
     private final FlashSaleItemRepository flashSaleItemRepository;
     private final ProductVariantRepository variantRepository;
     private final UserRepository userRepository;
+    private final OrderItemRepository orderItemRepository;
 
     public PromotionService(VoucherRepository voucherRepository,
                             UserVoucherRepository userVoucherRepository,
@@ -39,7 +42,8 @@ public class PromotionService {
                             FlashSaleRepository flashSaleRepository,
                             FlashSaleItemRepository flashSaleItemRepository,
                             ProductVariantRepository variantRepository,
-                            UserRepository userRepository) {
+                            UserRepository userRepository,
+                            OrderItemRepository orderItemRepository) {
         this.voucherRepository = voucherRepository;
         this.userVoucherRepository = userVoucherRepository;
         this.voucherUsageRepository = voucherUsageRepository;
@@ -47,6 +51,7 @@ public class PromotionService {
         this.flashSaleItemRepository = flashSaleItemRepository;
         this.variantRepository = variantRepository;
         this.userRepository = userRepository;
+        this.orderItemRepository = orderItemRepository;
     }
 
     public record VoucherResponse(
@@ -83,7 +88,7 @@ public class PromotionService {
 
     public record FlashSaleResponse(
             Long id, String name, String description, LocalDateTime startTime,
-            LocalDateTime endTime, String status, List<FlashSaleItemResponse> items
+            LocalDateTime endTime, Boolean active, String status, List<FlashSaleItemResponse> items
     ) {}
 
     public record CreateFlashSaleItemReq(
@@ -182,6 +187,44 @@ public class PromotionService {
         return toVoucherResponse(voucherRepository.save(v), false);
     }
 
+    @Transactional
+    public VoucherResponse updateVoucher(Long id, CreateVoucherRequest req) {
+        Voucher v = voucherRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy voucher #" + id));
+        String code = req.code().trim().toUpperCase();
+        if (!v.getCode().equalsIgnoreCase(code) && voucherRepository.findByCodeIgnoreCase(code).isPresent()) {
+            throw new BusinessException("Mã voucher đã tồn tại: " + code);
+        }
+        if (req.endDate().isBefore(req.startDate())) {
+            throw new BusinessException("Ngày kết thúc phải sau ngày bắt đầu");
+        }
+        v.setCode(code);
+        v.setTitle(req.title().trim());
+        v.setDescription(req.description());
+        v.setVoucherType(req.voucherType().toUpperCase());
+        v.setScopeType(req.scopeType() != null && !req.scopeType().isBlank() ? req.scopeType().toUpperCase() : "ALL");
+        v.setScopeValue(req.scopeValue());
+        v.setDiscountValue(req.discountValue());
+        v.setMaxDiscountAmount(req.maxDiscountAmount());
+        v.setMinOrderAmount(req.minOrderAmount());
+        v.setUsageLimit(req.usageLimit());
+        v.setPerUserLimit(req.perUserLimit() != null ? req.perUserLimit() : 1);
+        v.setStartDate(req.startDate());
+        v.setEndDate(req.endDate());
+        return toVoucherResponse(voucherRepository.save(v), false);
+    }
+
+    @Transactional
+    public void deleteVoucher(Long id) {
+        if (!voucherRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Không tìm thấy voucher #" + id);
+        }
+        if (voucherUsageRepository.existsByVoucherId(id)) {
+            throw new BusinessException("Mã giảm giá đã có lịch sử sử dụng trong đơn hàng, không thể xóa cứng. Vui lòng tạm ngưng thay vì xóa.");
+        }
+        voucherRepository.deleteById(id);
+    }
+
     @Transactional(readOnly = true)
     public VoucherEvaluation evaluateDiscountVoucher(Long userId, String code, List<PricedLineItem> items) {
         if (code == null || code.isBlank()) return new VoucherEvaluation(null, BigDecimal.ZERO);
@@ -275,6 +318,35 @@ public class PromotionService {
                 .filter(fs -> Boolean.TRUE.equals(fs.getActive()))
                 .map(this::toFlashSaleResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<FlashSaleResponse> listAdminFlashSales() {
+        return flashSaleRepository.findAllByOrderByStartTimeDesc().stream()
+                .map(this::toFlashSaleResponse)
+                .toList();
+    }
+
+    @Transactional
+    public FlashSaleResponse toggleFlashSaleActive(Long id) {
+        FlashSale fs = flashSaleRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đợt Flash Sale #" + id));
+        fs.setActive(!Boolean.TRUE.equals(fs.getActive()));
+        return toFlashSaleResponse(flashSaleRepository.save(fs));
+    }
+
+    @Transactional
+    public Map<String, Object> deleteOrDeactivateFlashSale(Long id) {
+        FlashSale fs = flashSaleRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đợt Flash Sale #" + id));
+        List<Long> itemIds = fs.getItems().stream().map(FlashSaleItem::getId).toList();
+        if (!itemIds.isEmpty() && orderItemRepository.existsByFlashSaleItemIdIn(itemIds)) {
+            fs.setActive(false);
+            flashSaleRepository.save(fs);
+            return Map.of("softDeleted", true, "message", "Đợt Flash Sale đã phát sinh đơn hàng, đã chuyển sang Tạm ngưng");
+        }
+        flashSaleRepository.delete(fs);
+        return Map.of("softDeleted", false, "message", "Đã xóa đợt Flash Sale");
     }
 
     @Transactional
@@ -393,6 +465,6 @@ public class PromotionService {
             );
         }).toList();
         return new FlashSaleResponse(fs.getId(), fs.getName(), fs.getDescription(),
-                fs.getStartTime(), fs.getEndTime(), fs.getStatusLabel(), items);
+                fs.getStartTime(), fs.getEndTime(), fs.getActive(), fs.getStatusLabel(), items);
     }
 }

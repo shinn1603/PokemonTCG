@@ -46,4 +46,11 @@ public class SupportController {
     public ApiResponse<List<SupportService.ChatRoomDto>> staffRooms() {
         return ApiResponse.ok(supportService.listAllRoomsForStaff());
     }
+
+    @PatchMapping("/api/v1/admin/support/rooms/{roomId}/status")
+    public ApiResponse<SupportService.ChatRoomDto> updateRoomStatus(
+            @PathVariable Long roomId,
+            @Valid @RequestBody SupportService.UpdateRoomStatusRequest req) {
+        return ApiResponse.ok("Đã cập nhật trạng thái hội thoại", supportService.toggleRoomStatus(roomId, req.status()));
+    }
 }
