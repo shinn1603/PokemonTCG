@@ -16,6 +16,7 @@ import { apiFetch } from "@/lib/api";
 import { ProductDetail, ProductVariant } from "@/lib/types";
 import { formatDateTime, formatVnd, PRODUCT_TYPE_LABEL } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
+import SlidingTabs from "@/components/SlidingTabs";
 
 interface ReviewItem {
   id: number;
@@ -38,6 +39,7 @@ export default function ProductDetailPage() {
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [wishlisted, setWishlisted] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [detailTab, setDetailTab] = useState<"desc" | "specs" | "reviews">("desc");
 
   useEffect(() => {
     if (!slug) return;
@@ -276,104 +278,118 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
-      {/* Description & Specs */}
-      <div className="grid lg:grid-cols-3 gap-8 pt-8 border-t border-neutral-200">
-        <div className="lg:col-span-2 space-y-3">
-          <h2 className="text-base font-semibold uppercase tracking-wide text-black">Mô tả sản phẩm</h2>
-          <p className="text-sm text-neutral-700 leading-relaxed whitespace-pre-line">
-            {product.description || product.shortDescription}
-          </p>
-        </div>
+      {/* Tabbed Description, Specs & Reviews */}
+      <div className="pt-6 space-y-6">
+        <SlidingTabs
+          tabs={[
+            { id: "desc", label: "Mô tả sản phẩm" },
+            { id: "specs", label: "Thông số thẻ" },
+            { id: "reviews", label: `Đánh giá (${reviews.length})` }
+          ]}
+          activeId={detailTab}
+          onChange={setDetailTab}
+          variant="underline"
+        />
 
-        <div className="space-y-3">
-          <h2 className="text-base font-semibold uppercase tracking-wide text-black">Thông số</h2>
-          <dl className="divide-y divide-neutral-200 border-t border-b border-neutral-200 text-xs">
-            <div className="py-2.5 flex justify-between gap-4">
-              <dt className="text-neutral-500">Danh mục</dt>
-              <dd className="font-medium text-black">{PRODUCT_TYPE_LABEL[product.productType]}</dd>
+        {detailTab === "desc" && (
+          <div key="desc" className="bg-white/85 border border-neutral-200 p-6 animate-tab-panel">
+            <p className="text-sm text-neutral-700 leading-relaxed whitespace-pre-line">
+              {product.description || product.shortDescription}
+            </p>
+          </div>
+        )}
+
+        {detailTab === "specs" && (
+          <div key="specs" className="bg-white/85 border border-neutral-200 p-6 animate-tab-panel">
+            <dl className="divide-y divide-neutral-200 text-xs max-w-xl">
+              <div className="py-2.5 flex justify-between gap-4">
+                <dt className="text-neutral-500">Danh mục</dt>
+                <dd className="font-medium text-black">{PRODUCT_TYPE_LABEL[product.productType]}</dd>
+              </div>
+              {product.set && (
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-neutral-500">Bộ mở rộng</dt>
+                  <dd className="font-medium text-black">{product.set.name}</dd>
+                </div>
+              )}
+              {product.cardMetadata?.cardNumber && (
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-neutral-500">Số thẻ</dt>
+                  <dd className="font-medium text-black">#{product.cardMetadata.cardNumber}</dd>
+                </div>
+              )}
+              {product.cardMetadata?.rarity && (
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-neutral-500">Độ hiếm</dt>
+                  <dd className="font-medium text-black">{product.cardMetadata.rarity}</dd>
+                </div>
+              )}
+              {product.cardMetadata?.pokemonType && (
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-neutral-500">Hệ</dt>
+                  <dd className="font-medium text-black">{product.cardMetadata.pokemonType}</dd>
+                </div>
+              )}
+              {product.cardMetadata?.hp && (
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-neutral-500">HP</dt>
+                  <dd className="font-medium text-black">{product.cardMetadata.hp}</dd>
+                </div>
+              )}
+              {product.cardMetadata?.artist && (
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-neutral-500">Họa sĩ</dt>
+                  <dd className="font-medium text-black">{product.cardMetadata.artist}</dd>
+                </div>
+              )}
+              {product.packCount && (
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-neutral-500">Số gói</dt>
+                  <dd className="font-medium text-black">{product.packCount} pack</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        )}
+
+        {detailTab === "reviews" && (
+          <div key="reviews" className="bg-white/85 border border-neutral-200 p-6 space-y-4 animate-tab-panel">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-black">
+                Đánh giá từ người mua ({reviews.length})
+              </h2>
+              <span className="text-xs text-neutral-500">
+                Đánh giá đơn đã mua kèm hình ảnh hoặc video nhận tối đa 900 điểm
+              </span>
             </div>
-            {product.set && (
-              <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-neutral-500">Bộ mở rộng</dt>
-                <dd className="font-medium text-black">{product.set.name}</dd>
-              </div>
-            )}
-            {product.cardMetadata?.cardNumber && (
-              <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-neutral-500">Số thẻ</dt>
-                <dd className="font-medium text-black">#{product.cardMetadata.cardNumber}</dd>
-              </div>
-            )}
-            {product.cardMetadata?.rarity && (
-              <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-neutral-500">Độ hiếm</dt>
-                <dd className="font-medium text-black">{product.cardMetadata.rarity}</dd>
-              </div>
-            )}
-            {product.cardMetadata?.pokemonType && (
-              <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-neutral-500">Hệ</dt>
-                <dd className="font-medium text-black">{product.cardMetadata.pokemonType}</dd>
-              </div>
-            )}
-            {product.cardMetadata?.hp && (
-              <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-neutral-500">HP</dt>
-                <dd className="font-medium text-black">{product.cardMetadata.hp}</dd>
-              </div>
-            )}
-            {product.cardMetadata?.artist && (
-              <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-neutral-500">Họa sĩ</dt>
-                <dd className="font-medium text-black">{product.cardMetadata.artist}</dd>
-              </div>
-            )}
-            {product.packCount && (
-              <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-neutral-500">Số gói</dt>
-                <dd className="font-medium text-black">{product.packCount} pack</dd>
-              </div>
-            )}
-          </dl>
-        </div>
-      </div>
 
-      {/* Reviews */}
-      <div className="pt-8 border-t border-neutral-200 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold uppercase tracking-wide text-black">
-            Đánh giá sản phẩm ({reviews.length})
-          </h2>
-          <span className="text-xs text-neutral-500">
-            Đánh giá đơn đã mua kèm hình ảnh hoặc video nhận tối đa 900 điểm
-          </span>
-        </div>
-
-        {reviews.length === 0 ? (
-          <p className="text-sm text-neutral-500 py-4">Chưa có đánh giá nào.</p>
-        ) : (
-          <div className="divide-y divide-neutral-200 border-t border-neutral-200">
-            {reviews.map((r) => (
-              <div key={r.id} className="py-4 space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-black">{r.userName}</span>
-                  <span className="text-neutral-400">{formatDateTime(r.createdAt)}</span>
-                </div>
-                <div className="flex items-center gap-0.5">
-                  {Array.from({ length: r.rating }).map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-black text-black" />
-                  ))}
-                </div>
-                <p className="text-sm text-neutral-700">{r.content}</p>
-                {r.imageUrls?.length > 0 && (
-                  <div className="flex gap-2 pt-1">
-                    {r.imageUrls.map((url, idx) => (
-                      <img key={idx} src={url} alt="review" className="w-16 h-16 object-cover border border-neutral-200" />
-                    ))}
+            {reviews.length === 0 ? (
+              <p className="text-sm text-neutral-500 py-4">Chưa có đánh giá nào.</p>
+            ) : (
+              <div className="divide-y divide-neutral-200 border-t border-neutral-200">
+                {reviews.map((r) => (
+                  <div key={r.id} className="py-4 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-black">{r.userName}</span>
+                      <span className="text-neutral-400">{formatDateTime(r.createdAt)}</span>
+                    </div>
+                    <div className="flex items-center gap-0.5">
+                      {Array.from({ length: r.rating }).map((_, i) => (
+                        <Star key={i} className="w-3.5 h-3.5 fill-black text-black" />
+                      ))}
+                    </div>
+                    <p className="text-sm text-neutral-700">{r.content}</p>
+                    {r.imageUrls?.length > 0 && (
+                      <div className="flex gap-2 pt-1">
+                        {r.imageUrls.map((url, idx) => (
+                          <img key={idx} src={url} alt="review" className="w-16 h-16 object-cover border border-neutral-200" />
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
       </div>

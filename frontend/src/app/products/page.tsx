@@ -6,6 +6,16 @@ import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { PageResponse, ProductSummary, TcgSet } from "@/lib/types";
 import ProductCard from "@/components/ProductCard";
+import SlidingTabs, { TabOption } from "@/components/SlidingTabs";
+
+const QUICK_CAT_TABS: TabOption<string>[] = [
+  { id: "ALL", label: "Tất cả" },
+  { id: "SINGLE", label: "Thẻ lẻ" },
+  { id: "SEALED", label: "Sealed" },
+  { id: "GRADED", label: "PSA / CGC" },
+  { id: "ACCESSORY", label: "Phụ kiện" },
+  { id: "PREORDER", label: "Sắp về" }
+];
 
 interface FilterMeta {
   sets: TcgSet[];
@@ -100,36 +110,61 @@ function ProductsContent() {
     ? "Phụ kiện"
     : "Tất cả sản phẩm";
 
+  const activeQuickTab = preorder ? "PREORDER" : productType || "ALL";
+
+  const handleQuickTab = (id: string) => {
+    setPage(0);
+    if (id === "ALL") {
+      setProductType("");
+      setPreorder(false);
+    } else if (id === "PREORDER") {
+      setProductType("");
+      setPreorder(true);
+    } else {
+      setPreorder(false);
+      setProductType(id);
+    }
+  };
+
   return (
     <div className="max-w-[1280px] mx-auto px-4 py-6">
       {/* Breadcrumb */}
       <div className="text-xs text-neutral-500 mb-4 flex items-center gap-2">
-        <Link href="/" className="hover:text-black">Trang chủ</Link>
+        <Link href="/" className="hover:text-black transition-colors duration-150">Trang chủ</Link>
         <span>/</span>
         <span className="text-black">{heading}</span>
       </div>
 
-      {/* Header + Sort Row */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-4 mb-6">
-        <div className="flex items-baseline gap-3">
-          <h1 className="text-xl font-bold uppercase tracking-wide text-black">{heading}</h1>
-          <span className="text-xs text-neutral-500">({data?.totalElements ?? 0} sản phẩm)</span>
+      {/* Header + Quick Category Sliding Tabs + Sort Row */}
+      <div className="space-y-4 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-xl font-bold uppercase tracking-wide text-black">{heading}</h1>
+            <span className="text-xs text-neutral-500">({data?.totalElements ?? 0} sản phẩm)</span>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-neutral-500">Sắp xếp:</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="px-3 py-1.5 border border-neutral-300 bg-white text-black focus:border-black cursor-pointer"
+            >
+              <option value="newest">Mặc định</option>
+              <option value="best_selling">Bán chạy nhất</option>
+              <option value="price_asc">Giá tăng dần</option>
+              <option value="price_desc">Giá giảm dần</option>
+              <option value="name_asc">Tên A–Z</option>
+            </select>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-neutral-500">Sắp xếp:</span>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="px-3 py-1.5 border border-neutral-300 bg-white text-black focus:outline-none focus:border-black"
-          >
-            <option value="newest">Mặc định</option>
-            <option value="best_selling">Bán chạy nhất</option>
-            <option value="price_asc">Giá tăng dần</option>
-            <option value="price_desc">Giá giảm dần</option>
-            <option value="name_asc">Tên A–Z</option>
-          </select>
-        </div>
+        <SlidingTabs
+          tabs={QUICK_CAT_TABS}
+          activeId={activeQuickTab}
+          onChange={handleQuickTab}
+          variant="underline"
+        />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -262,10 +297,16 @@ function ProductsContent() {
         <div className="lg:col-span-9">
           {loading ? (
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-5">
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <div key={i} className="aspect-square bg-neutral-100 animate-pulse" />)}
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                <div key={i} className="space-y-3">
+                  <div className="aspect-square bg-neutral-100 animate-pulse" />
+                  <div className="h-3 w-1/2 bg-neutral-100 animate-pulse" />
+                  <div className="h-4 w-5/6 bg-neutral-100 animate-pulse" />
+                </div>
+              ))}
             </div>
           ) : data && data.items.length > 0 ? (
-            <>
+            <div key={`${activeQuickTab}-${sortBy}-${page}`} className="animate-tab-panel">
               <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-5 gap-y-8">
                 {data.items.map((p) => <ProductCard key={p.id} product={p} />)}
               </div>
@@ -275,7 +316,7 @@ function ProductsContent() {
                     <button
                       key={idx}
                       onClick={() => setPage(idx)}
-                      className={`w-8 h-8 text-xs font-medium border ${
+                      className={`w-8 h-8 text-xs font-medium border cursor-pointer transition-colors duration-150 ${
                         page === idx ? "bg-black text-white border-black" : "bg-white border-neutral-300 text-black hover:border-black"
                       }`}
                     >
@@ -284,7 +325,7 @@ function ProductsContent() {
                   ))}
                 </div>
               )}
-            </>
+            </div>
           ) : (
             <div className="border border-neutral-200 py-16 text-center">
               <p className="text-neutral-500 text-sm">Không tìm thấy sản phẩm phù hợp.</p>

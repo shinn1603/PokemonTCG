@@ -6,6 +6,7 @@ import { AlertCircle } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { UserProfile } from "@/lib/types";
 import { useApp } from "@/context/AppContext";
+import SlidingTabs from "@/components/SlidingTabs";
 
 interface AuthRes {
   accessToken: string;
@@ -100,36 +101,27 @@ export default function LoginPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 grid md:grid-cols-2 gap-10 items-start">
-      <div className="bg-white border border-neutral-200 p-7">
-        <div className="flex border-b border-neutral-200 mb-6 text-sm font-medium">
-          <button
-            type="button"
-            onClick={() => { setMode("login"); setErrorMsg(null); }}
-            className={`flex-1 pb-3 border-b-2 transition-colors ${
-              mode === "login" ? "border-black text-black" : "border-transparent text-neutral-400 hover:text-black"
-            }`}
-          >
-            Đăng nhập
-          </button>
-          <button
-            type="button"
-            onClick={() => { setMode("register"); setErrorMsg(null); }}
-            className={`flex-1 pb-3 border-b-2 transition-colors ${
-              mode === "register" ? "border-black text-black" : "border-transparent text-neutral-400 hover:text-black"
-            }`}
-          >
-            Đăng ký
-          </button>
+      <div className="bg-white/95 backdrop-blur-sm border border-neutral-200 p-7">
+        <div className="mb-6">
+          <SlidingTabs
+            tabs={[
+              { id: "login", label: "Đăng nhập" },
+              { id: "register", label: "Đăng ký" }
+            ]}
+            activeId={mode}
+            onChange={(next) => { setMode(next); setErrorMsg(null); }}
+            variant="underline"
+          />
         </div>
 
         {errorMsg && (
-          <div className="mb-4 p-3 border border-red-200 bg-red-50 text-xs text-red-700 flex items-start gap-2">
+          <div className="animate-fade-in mb-4 p-3 border border-red-200 bg-red-50 text-xs text-red-700 flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        <form onSubmit={submit} className="space-y-4">
+        <form key={mode} onSubmit={submit} className="space-y-4 animate-tab-panel">
           {mode === "register" && (
             <>
               <div>

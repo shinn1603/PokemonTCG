@@ -7,6 +7,7 @@ import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
 import { OrderRecord, ProductDetail, Voucher } from "@/lib/types";
 import { formatDateTime, formatVnd, ORDER_STATUS_META } from "@/lib/format";
+import SlidingTabs, { TabOption } from "@/components/SlidingTabs";
 
 interface DashboardStats {
   totalRevenue: number;
@@ -267,38 +268,33 @@ export default function AdminPage() {
     );
   }
 
+  const adminTabs: TabOption<"dashboard" | "orders" | "catalog" | "vouchers" | "returns" | "support">[] = [
+    ...(user.role === "ADMIN" ? [{ id: "dashboard" as const, label: "Tổng quan" }] : []),
+    ...((user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE") ? [{ id: "orders" as const, label: `Đơn hàng (${orders.length})` }] : []),
+    ...(user.role === "ADMIN" ? [{ id: "catalog" as const, label: "Kho hàng & API" }] : []),
+    ...(user.role === "ADMIN" ? [{ id: "vouchers" as const, label: "Mã giảm giá" }] : []),
+    ...((user.role === "ADMIN" || user.role === "STAFF_CSKH") ? [{ id: "returns" as const, label: `Đổi trả (${returns.length})` }] : []),
+    ...((user.role === "ADMIN" || user.role === "STAFF_CSKH") ? [{ id: "support" as const, label: `Tin nhắn (${rooms.length})` }] : [])
+  ];
+
   return (
-    <div className="max-w-[1280px] mx-auto px-4 py-8 space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-neutral-200 pb-5">
+    <div className="max-w-[1280px] mx-auto px-4 py-8 space-y-7">
+      <div className="space-y-4">
         <div>
           <div className="text-[11px] uppercase tracking-wider text-neutral-500">{user.role}</div>
           <h1 className="text-2xl font-semibold text-black mt-0.5">Quản trị cửa hàng</h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {[
-            { id: "dashboard", label: "Tổng quan", show: user.role === "ADMIN" },
-            { id: "orders", label: `Đơn hàng (${orders.length})`, show: user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE" },
-            { id: "catalog", label: "Kho hàng & API", show: user.role === "ADMIN" },
-            { id: "vouchers", label: "Mã giảm giá", show: user.role === "ADMIN" },
-            { id: "returns", label: `Đổi trả (${returns.length})`, show: user.role === "ADMIN" || user.role === "STAFF_CSKH" },
-            { id: "support", label: `Tin nhắn (${rooms.length})`, show: user.role === "ADMIN" || user.role === "STAFF_CSKH" }
-          ].filter((t) => t.show).map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id as typeof tab)}
-              className={`px-3.5 py-2 text-xs font-medium border transition-colors ${
-                tab === t.id ? "bg-black text-white border-black" : "bg-white text-neutral-700 border-neutral-200 hover:border-black"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <SlidingTabs
+          tabs={adminTabs}
+          activeId={tab}
+          onChange={setTab}
+          variant="underline"
+        />
       </div>
 
       {/* Dashboard */}
       {tab === "dashboard" && stats && (
-        <div className="space-y-6">
+        <div key="dashboard" className="space-y-6 animate-tab-panel">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="border border-neutral-200 p-5 bg-white">
               <div className="text-xs text-neutral-500">Tổng doanh thu</div>
@@ -354,7 +350,7 @@ export default function AdminPage() {
 
       {/* Orders */}
       {tab === "orders" && (
-        <div className="space-y-3">
+        <div key="orders" className="space-y-3 animate-tab-panel">
           {orders.map((o) => {
             const st = ORDER_STATUS_META[o.status] || { label: o.status, color: "bg-neutral-100 text-neutral-700 border-neutral-200" };
             return (
@@ -402,7 +398,7 @@ export default function AdminPage() {
 
       {/* Catalog & TCG API */}
       {tab === "catalog" && (
-        <div className="space-y-6">
+        <div key="catalog" className="space-y-6 animate-tab-panel">
           <div className="bg-[#FAFAFA] border border-neutral-200 p-6 space-y-4">
             <h3 className="text-sm font-semibold uppercase tracking-wide text-black">
               Nhập thẻ từ Pokémon TCG API
@@ -467,7 +463,7 @@ export default function AdminPage() {
 
       {/* Vouchers */}
       {tab === "vouchers" && (
-        <div className="grid md:grid-cols-3 gap-6 items-start">
+        <div key="vouchers" className="grid md:grid-cols-3 gap-6 items-start animate-tab-panel">
           <form onSubmit={createVoucher} className="bg-[#FAFAFA] border border-neutral-200 p-5 space-y-3 text-xs">
             <h3 className="font-semibold text-sm text-black uppercase tracking-wide">Tạo mã giảm giá</h3>
             <input required placeholder="Mã (VD: TCG200K)" value={vForm.code} onChange={(e) => setVForm({ ...vForm, code: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
@@ -501,7 +497,7 @@ export default function AdminPage() {
 
       {/* Returns */}
       {tab === "returns" && (
-        <div className="space-y-3">
+        <div key="returns" className="space-y-3 animate-tab-panel">
           {returns.length === 0 ? (
             <div className="border border-neutral-200 p-8 text-center text-sm text-neutral-500">Chưa có yêu cầu đổi trả.</div>
           ) : (
@@ -532,7 +528,7 @@ export default function AdminPage() {
 
       {/* Support Chat */}
       {tab === "support" && (
-        <div className="grid md:grid-cols-3 bg-white border border-neutral-200 h-[480px]">
+        <div key="support" className="grid md:grid-cols-3 bg-white border border-neutral-200 h-[480px] animate-tab-panel">
           <div className="border-r border-neutral-200 overflow-y-auto">
             {rooms.length === 0 ? (
               <div className="p-6 text-xs text-neutral-400">Chưa có hội thoại nào.</div>
@@ -573,8 +569,8 @@ export default function AdminPage() {
 
       {/* Packing Modal */}
       {packOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
+        <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
             <h3 className="font-semibold text-base text-black">Kiểm tra đóng gói — #{packOrder.orderCode}</h3>
             {[
               ["sleeveProtected", "1. Bọc sleeve mềm (bắt buộc)"],
@@ -606,8 +602,8 @@ export default function AdminPage() {
 
       {/* Ship Modal */}
       {shipOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
+        <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
             <h3 className="font-semibold text-base text-black">Bàn giao vận chuyển — #{shipOrder.orderCode}</h3>
             <select value={shipForm.shippingCarrier} onChange={(e) => setShipForm({ ...shipForm, shippingCarrier: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
               <option value="Giao Hàng Nhanh (GHN)">Giao Hàng Nhanh (GHN)</option>

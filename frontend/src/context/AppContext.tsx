@@ -159,10 +159,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`px-4 py-3 text-xs font-medium border shadow-sm ${
+            className={`animate-toast-in px-4 py-3 text-xs font-medium border shadow-md backdrop-blur-sm ${
               t.type === "error"
-                ? "bg-white text-red-700 border-red-300"
-                : "bg-black text-white border-black"
+                ? "bg-white/95 text-red-700 border-red-300"
+                : "bg-black/95 text-white border-black"
             }`}
           >
             {t.text}

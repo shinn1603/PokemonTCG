@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/api";
 import { ProductSummary } from "@/lib/types";
 import { formatVnd } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
+import SlidingTabs, { TabOption } from "@/components/SlidingTabs";
 
 interface BotMsg {
   role: "user" | "bot";
@@ -22,6 +23,11 @@ interface LiveMsg {
   content: string;
   createdAt: string;
 }
+
+const SUPPORT_TABS: TabOption<"ai" | "live">[] = [
+  { id: "ai", label: "Tra cứu nhanh" },
+  { id: "live", label: "Chat nhân viên" }
+];
 
 export default function SupportWidget() {
   const { user, toast } = useApp();
@@ -101,37 +107,36 @@ export default function SupportWidget() {
       {!open ? (
         <button
           onClick={() => setOpen(true)}
-          className="w-12 h-12 rounded-full bg-black text-white shadow-lg hover:bg-neutral-800 flex items-center justify-center transition"
+          className="w-12 h-12 rounded-full bg-black text-white shadow-lg hover:bg-neutral-800 active:scale-95 flex items-center justify-center transition-[background-color,transform] duration-200 cursor-pointer"
           title="Hỗ trợ trực tuyến"
+          aria-label="Mở hộp thoại hỗ trợ"
         >
           <MessageSquare className="w-5 h-5" />
         </button>
       ) : (
-        <div className="w-[340px] max-w-[92vw] h-[460px] bg-white border border-neutral-200 shadow-2xl flex flex-col">
+        <div className="animate-modal-in w-[340px] max-w-[92vw] h-[460px] bg-white border border-neutral-200 shadow-2xl flex flex-col">
           <div className="bg-black text-white px-4 py-3 flex items-center justify-between text-xs font-semibold">
             <span>Hỗ trợ trực tuyến</span>
-            <button onClick={() => setOpen(false)} className="text-neutral-400 hover:text-white">
+            <button
+              onClick={() => setOpen(false)}
+              aria-label="Đóng hỗ trợ"
+              className="text-neutral-400 hover:text-white transition-colors duration-150 cursor-pointer"
+            >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="grid grid-cols-2 border-b border-neutral-200 text-xs font-medium">
-            <button
-              onClick={() => setTab("ai")}
-              className={`py-2.5 ${tab === "ai" ? "text-black border-b-2 border-black" : "text-neutral-500"}`}
-            >
-              Tra cứu nhanh
-            </button>
-            <button
-              onClick={() => setTab("live")}
-              className={`py-2.5 ${tab === "live" ? "text-black border-b-2 border-black" : "text-neutral-500"}`}
-            >
-              Chat nhân viên
-            </button>
+          <div className="px-4 pt-2.5 bg-white">
+            <SlidingTabs
+              tabs={SUPPORT_TABS}
+              activeId={tab}
+              onChange={setTab}
+              variant="underline"
+            />
           </div>
 
           {tab === "ai" ? (
-            <>
+            <div key="ai" className="flex-1 flex flex-col min-h-0 animate-tab-panel">
               <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-[#FAFAFA]">
                 {aiMessages.map((m, idx) => (
                   <div key={idx} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
@@ -149,7 +154,7 @@ export default function SupportWidget() {
                             key={p.id}
                             href={`/products/${p.slug}`}
                             onClick={() => setOpen(false)}
-                            className="flex items-center gap-2.5 p-2 bg-white border border-neutral-200 hover:border-black"
+                            className="flex items-center gap-2.5 p-2 bg-white border border-neutral-200 hover:border-black transition-colors duration-150 cursor-pointer"
                           >
                             <img src={p.baseImageUrl || ""} alt={p.name} className="w-9 h-11 object-contain" />
                             <div className="min-w-0 flex-1">
@@ -163,7 +168,7 @@ export default function SupportWidget() {
                     {m.escalate && (
                       <button
                         onClick={() => setTab("live")}
-                        className="mt-2 text-xs font-medium px-3 py-1.5 bg-black text-white"
+                        className="mt-2 text-xs font-medium px-3 py-1.5 bg-black text-white hover:bg-neutral-800 cursor-pointer transition-colors duration-150"
                       >
                         Chuyển sang chat nhân viên
                       </button>
@@ -177,22 +182,26 @@ export default function SupportWidget() {
                   value={aiInput}
                   onChange={(e) => setAiInput(e.target.value)}
                   placeholder="Nhập nội dung..."
-                  className="flex-1 text-xs px-3 py-2 border border-neutral-300 focus:outline-none focus:border-black"
+                  className="flex-1 text-xs px-3 py-2 border border-neutral-300 focus:border-black transition-colors duration-150"
                 />
-                <button className="px-3 bg-black text-white hover:bg-neutral-800">
+                <button
+                  disabled={aiLoading}
+                  className="px-3 bg-black text-white hover:bg-neutral-800 active:scale-95 disabled:opacity-50 transition-[background-color,transform] duration-150 cursor-pointer"
+                  aria-label="Gửi"
+                >
                   <Send className="w-3.5 h-3.5" />
                 </button>
               </form>
-            </>
+            </div>
           ) : !user ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3 bg-[#FAFAFA]">
+            <div key="live-guest" className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3 bg-[#FAFAFA] animate-tab-panel">
               <p className="text-xs text-neutral-600">Đăng nhập để chat với nhân viên cửa hàng.</p>
-              <Link href="/login" onClick={() => setOpen(false)} className="px-4 py-2 bg-black text-white text-xs font-medium">
+              <Link href="/login" onClick={() => setOpen(false)} className="px-4 py-2 bg-black hover:bg-neutral-800 text-white text-xs font-medium transition-colors duration-150">
                 Đăng nhập
               </Link>
             </div>
           ) : (
-            <>
+            <div key="live-user" className="flex-1 flex flex-col min-h-0 animate-tab-panel">
               <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#FAFAFA]">
                 {liveMessages.map((m) => {
                   const mine = m.senderRole === "CUSTOMER";
@@ -211,13 +220,13 @@ export default function SupportWidget() {
                   value={liveInput}
                   onChange={(e) => setLiveInput(e.target.value)}
                   placeholder="Nhập tin nhắn..."
-                  className="flex-1 text-xs px-3 py-2 border border-neutral-300 focus:outline-none focus:border-black"
+                  className="flex-1 text-xs px-3 py-2 border border-neutral-300 focus:border-black transition-colors duration-150"
                 />
-                <button className="px-3 bg-black text-white hover:bg-neutral-800">
+                <button className="px-3 bg-black text-white hover:bg-neutral-800 active:scale-95 transition-[background-color,transform] duration-150 cursor-pointer" aria-label="Gửi">
                   <Send className="w-3.5 h-3.5" />
                 </button>
               </form>
-            </>
+            </div>
           )}
         </div>
       )}

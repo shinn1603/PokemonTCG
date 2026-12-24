@@ -6,6 +6,7 @@ import { Eye, Search } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { BlogPostSummary } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
+import SlidingTabs from "@/components/SlidingTabs";
 
 export default function BlogListPage() {
   const [categories, setCategories] = useState<{ id: number; slug: string; name: string }[]>([]);
@@ -54,29 +55,17 @@ export default function BlogListPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => setSelectedCat("")}
-          className={`px-3.5 py-1.5 text-xs font-medium border ${
-            !selectedCat ? "bg-black text-white border-black" : "bg-white border-neutral-200 text-neutral-700 hover:border-black"
-          }`}
-        >
-          Tất cả
-        </button>
-        {categories.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setSelectedCat(c.slug)}
-            className={`px-3.5 py-1.5 text-xs font-medium border ${
-              selectedCat === c.slug ? "bg-black text-white border-black" : "bg-white border-neutral-200 text-neutral-700 hover:border-black"
-            }`}
-          >
-            {c.name}
-          </button>
-        ))}
-      </div>
+      <SlidingTabs
+        tabs={[
+          { id: "", label: "Tất cả" },
+          ...categories.map((c) => ({ id: c.slug, label: c.name }))
+        ]}
+        activeId={selectedCat}
+        onChange={setSelectedCat}
+        variant="pill"
+      />
 
-      <div className="grid md:grid-cols-3 gap-6">
+      <div key={`${selectedCat}-${q}`} className="grid md:grid-cols-3 gap-6 animate-tab-panel">
         {posts.map((post) => (
           <Link
             key={post.id}

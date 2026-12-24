@@ -8,6 +8,7 @@ import { API_BASE, apiFetch, getAccessToken } from "@/lib/api";
 import { Address, OrderRecord, ProductSummary } from "@/lib/types";
 import { formatDateTime, formatVnd, ORDER_STATUS_META } from "@/lib/format";
 import ProductCard from "@/components/ProductCard";
+import SlidingTabs from "@/components/SlidingTabs";
 
 interface ReturnItem {
   id: number;
@@ -216,28 +217,21 @@ export default function AccountPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap border-b border-neutral-200 gap-6 text-sm">
-        {[
+      <SlidingTabs
+        tabs={[
           { id: "orders", label: `Đơn hàng (${orders.length})` },
           { id: "addresses", label: `Sổ địa chỉ (${addresses.length})` },
           { id: "returns", label: `Đổi trả (${returns.length})` },
           { id: "wishlist", label: `Yêu thích (${wishlist.length})` }
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id as typeof tab)}
-            className={`pb-3 border-b-2 transition-colors font-medium ${
-              tab === t.id ? "border-black text-black" : "border-transparent text-neutral-500 hover:text-black"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+        ]}
+        activeId={tab}
+        onChange={setTab}
+        variant="underline"
+      />
 
       {/* Orders */}
       {tab === "orders" && (
-        <div className="space-y-4">
+        <div key="orders" className="space-y-4 animate-tab-panel">
           {orders.length === 0 ? (
             <div className="border border-neutral-200 p-10 text-center text-sm text-neutral-500">Chưa có đơn hàng nào.</div>
           ) : (
@@ -339,7 +333,7 @@ export default function AccountPage() {
 
       {/* Addresses */}
       {tab === "addresses" && (
-        <div className="grid md:grid-cols-2 gap-6 items-start">
+        <div key="addresses" className="grid md:grid-cols-2 gap-6 items-start animate-tab-panel">
           <div className="space-y-3">
             {addresses.map((a) => (
               <div key={a.id} className="bg-white border border-neutral-200 p-4 flex justify-between items-start text-xs">
@@ -382,7 +376,7 @@ export default function AccountPage() {
 
       {/* Returns */}
       {tab === "returns" && (
-        <div className="space-y-3">
+        <div key="returns" className="space-y-3 animate-tab-panel">
           {returns.length === 0 ? (
             <div className="border border-neutral-200 p-10 text-center text-sm text-neutral-500">Chưa có yêu cầu đổi trả.</div>
           ) : (
@@ -403,7 +397,7 @@ export default function AccountPage() {
 
       {/* Wishlist */}
       {tab === "wishlist" && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
+        <div key="wishlist" className="grid grid-cols-2 lg:grid-cols-4 gap-5 animate-tab-panel">
           {wishlist.length === 0 ? (
             <div className="col-span-4 border border-neutral-200 p-10 text-center text-sm text-neutral-500">Chưa có sản phẩm yêu thích.</div>
           ) : (
@@ -414,8 +408,8 @@ export default function AccountPage() {
 
       {/* Return Modal */}
       {returnOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={submitReturn} className="bg-white border border-neutral-200 max-w-lg w-full p-6 space-y-3 text-xs">
+        <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <form onSubmit={submitReturn} className="animate-modal-in bg-white border border-neutral-200 max-w-lg w-full p-6 space-y-3 text-xs">
             <h3 className="font-semibold text-base text-black">Yêu cầu đổi trả — #{returnOrder.orderCode}</h3>
             <select value={retForm.reasonCode} onChange={(e) => setRetForm({ ...retForm, reasonCode: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
               <option value="DAMAGED_IN_TRANSIT">Hư hại trong quá trình vận chuyển</option>
@@ -446,8 +440,8 @@ export default function AccountPage() {
 
       {/* Review Modal */}
       {reviewItem && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={submitReview} className="bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
+        <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <form onSubmit={submitReview} className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
             <h3 className="font-semibold text-base text-black">Đánh giá: {reviewItem.productName}</h3>
             <p className="text-neutral-600 bg-[#FAFAFA] border border-neutral-200 p-2.5">
               Đánh giá văn bản nhận +300 điểm, đính kèm hình ảnh nhận thêm +300 điểm.
