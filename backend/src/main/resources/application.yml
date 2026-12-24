@@ -1,0 +1,60 @@
+spring:
+  application:
+    name: pokevault-backend
+  profiles:
+    default: local
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
+
+server:
+  port: ${PORT:8080}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:PokeVaultSuperSecretSigningKeyForPokemonTcgEcommercePlatform2025!!}
+    access-expiration-ms: 86400000       # 24h
+    refresh-expiration-ms: 604800000     # 7 days
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+  business:
+    cod-max-amount: 3000000              # Đơn > 3.000.000đ không cho chọn COD
+    reservation-minutes: 15              # Giữ chỗ tồn kho 15 phút cho thanh toán online
+    return-window-days: 7                # Thời hạn yêu cầu đổi trả 7 ngày
+    max-point-discount-percent: 50       # Dùng PokéPoint tối đa 50% tiền hàng
+    point-earn-rate: 0.01                # Tích 1% giá trị đơn hoàn tất
+    mail-enabled: ${MAIL_ENABLED:false}
+    allow-payment-simulate: true
+  vietqr:
+    bank-id: ${VIETQR_BANK_ID:MB}
+    account-no: ${VIETQR_ACCOUNT_NO:0987654321}
+    account-name: ${VIETQR_ACCOUNT_NAME:POKEVAULT TCG STORE}
+    webhook-secret: ${VIETQR_WEBHOOK_SECRET:pokevault-webhook-secret-2025}
+  tcg-api:
+    base-url: https://api.pokemontcg.io/v2
+    api-key: ${POKEMON_TCG_API_KEY:}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html

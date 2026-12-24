@@ -1,0 +1,13 @@
+# Profile postgres: chạy với PostgreSQL thật (Docker Compose / Cloud)
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/pokevault}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:pokevault}
+    password: ${DB_PASSWORD:pokevault_secret}
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+app:
+  business:
+    mail-enabled: ${MAIL_ENABLED:true}
+    allow-payment-simulate: ${ALLOW_PAYMENT_SIMULATE:false}
