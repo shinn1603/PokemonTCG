@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, KeyRound } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { UserProfile } from "@/lib/types";
 import { useApp } from "@/context/AppContext";
@@ -33,7 +33,7 @@ export default function LoginPage() {
         body: JSON.stringify({ email: loginEmail, password: loginPass })
       });
       await loginWithTokens(res.data.accessToken, res.data.refreshToken, res.data.user);
-      toast("Đăng nhập thành công!");
+      toast("Đăng nhập thành công.");
       if (["ADMIN", "STAFF_WAREHOUSE", "STAFF_CSKH"].includes(res.data.user.role)) {
         router.push("/admin");
       } else {
@@ -62,7 +62,7 @@ export default function LoginPage() {
         body: JSON.stringify({ email, password, fullName, phone })
       });
       await loginWithTokens(res.data.accessToken, res.data.refreshToken, res.data.user);
-      toast("Tạo tài khoản thành công!");
+      toast("Đăng ký tài khoản thành công.");
       router.push("/");
     } catch (err: unknown) {
       const msg = (err as Error).message;
@@ -82,12 +82,12 @@ export default function LoginPage() {
         body: JSON.stringify({
           provider,
           email: provider === "GOOGLE" ? "google.member@pokevault.vn" : "fb.member@pokevault.vn",
-          fullName: provider === "GOOGLE" ? "Minh Anh (Google)" : "Quốc Bảo (Facebook)",
+          fullName: provider === "GOOGLE" ? "Minh Anh" : "Quốc Bảo",
           oauthId: provider.toLowerCase() + "-demo-001"
         })
       });
       await loginWithTokens(res.data.accessToken, res.data.refreshToken, res.data.user);
-      toast(`Đã đăng nhập bằng ${provider === "GOOGLE" ? "Google" : "Facebook"}!`);
+      toast(`Đăng nhập bằng ${provider === "GOOGLE" ? "Google" : "Facebook"} thành công.`);
       router.push("/");
     } catch (err: unknown) {
       const msg = (err as Error).message;
@@ -99,28 +99,32 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-12 grid md:grid-cols-2 gap-8 items-start">
-      <div className="bg-white rounded-3xl border border-[#E7E2D8] p-7 shadow-sm">
-        <div className="flex gap-2 p-1 rounded-xl bg-[#F7F5F0] mb-6 text-xs font-bold">
+    <div className="max-w-4xl mx-auto px-4 py-12 grid md:grid-cols-2 gap-10 items-start">
+      <div className="bg-white border border-neutral-200 p-7">
+        <div className="flex border-b border-neutral-200 mb-6 text-sm font-medium">
           <button
             type="button"
             onClick={() => { setMode("login"); setErrorMsg(null); }}
-            className={`flex-1 py-2 rounded-lg transition ${mode === "login" ? "bg-white text-stone-900 shadow-sm" : "text-stone-500"}`}
+            className={`flex-1 pb-3 border-b-2 transition-colors ${
+              mode === "login" ? "border-black text-black" : "border-transparent text-neutral-400 hover:text-black"
+            }`}
           >
             Đăng nhập
           </button>
           <button
             type="button"
             onClick={() => { setMode("register"); setErrorMsg(null); }}
-            className={`flex-1 py-2 rounded-lg transition ${mode === "register" ? "bg-white text-stone-900 shadow-sm" : "text-stone-500"}`}
+            className={`flex-1 pb-3 border-b-2 transition-colors ${
+              mode === "register" ? "border-black text-black" : "border-transparent text-neutral-400 hover:text-black"
+            }`}
           >
-            Tạo tài khoản mới
+            Đăng ký
           </button>
         </div>
 
         {errorMsg && (
-          <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-[#C12B2B] shrink-0 mt-0.5" />
+          <div className="mb-4 p-3 border border-red-200 bg-red-50 text-xs text-red-700 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -129,58 +133,58 @@ export default function LoginPage() {
           {mode === "register" && (
             <>
               <div>
-                <label className="text-xs font-semibold text-stone-700">Họ và tên</label>
+                <label className="text-xs font-medium text-neutral-700">Họ và tên</label>
                 <input
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Nguyễn Hoàng Minh"
-                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] focus:bg-white focus:border-[#C12B2B] focus:outline-none text-sm"
+                  placeholder="Nguyễn Văn A"
+                  className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-sm"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold text-stone-700">Số điện thoại</label>
+                <label className="text-xs font-medium text-neutral-700">Số điện thoại</label>
                 <input
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="0909123456"
-                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] focus:bg-white focus:border-[#C12B2B] focus:outline-none text-sm"
+                  className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-sm"
                 />
               </div>
             </>
           )}
           <div>
-            <label className="text-xs font-semibold text-stone-700">Email</label>
+            <label className="text-xs font-medium text-neutral-700">Email</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] focus:bg-white focus:border-[#C12B2B] focus:outline-none text-sm"
+              className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-sm"
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-stone-700">Mật khẩu</label>
+            <label className="text-xs font-medium text-neutral-700">Mật khẩu</label>
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full px-3.5 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] focus:bg-white focus:border-[#C12B2B] focus:outline-none text-sm"
+              className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-sm"
             />
           </div>
           <button
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-[#C12B2B] hover:bg-[#9E1F1F] text-white font-bold text-sm transition disabled:opacity-60"
+            className="w-full py-3 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:opacity-50"
           >
-            {loading ? "Đang đăng nhập..." : mode === "login" ? "Đăng nhập" : "Đăng ký"}
+            {loading ? "Đang xử lý..." : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
           </button>
         </form>
 
-        <div className="my-5 flex items-center gap-3 text-xs text-stone-400">
-          <div className="flex-1 h-px bg-[#E7E2D8]" />
-          <span>Hoặc đăng nhập nhanh bằng</span>
-          <div className="flex-1 h-px bg-[#E7E2D8]" />
+        <div className="my-5 flex items-center gap-3 text-xs text-neutral-400">
+          <div className="flex-1 h-px bg-neutral-200" />
+          <span>Hoặc</span>
+          <div className="flex-1 h-px bg-neutral-200" />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -188,7 +192,7 @@ export default function LoginPage() {
             type="button"
             disabled={loading}
             onClick={() => quickOAuth("GOOGLE")}
-            className="py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-stone-800 font-semibold text-xs hover:bg-stone-100 transition"
+            className="py-2.5 border border-neutral-300 bg-white text-black text-xs font-medium hover:border-black"
           >
             Google
           </button>
@@ -196,26 +200,22 @@ export default function LoginPage() {
             type="button"
             disabled={loading}
             onClick={() => quickOAuth("FACEBOOK")}
-            className="py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-stone-800 font-semibold text-xs hover:bg-stone-100 transition"
+            className="py-2.5 border border-neutral-300 bg-white text-black text-xs font-medium hover:border-black"
           >
             Facebook
           </button>
         </div>
       </div>
 
-      {/* Quick Test Accounts */}
-      <div className="bg-[#1C1917] text-stone-100 rounded-3xl p-7 space-y-4">
-        <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
-          <KeyRound className="w-4 h-4" /> Tài khoản dùng thử nhanh
-        </div>
-        <p className="text-xs text-stone-400 leading-relaxed">
-          Bấm trực tiếp vào một tài khoản bên dưới để đăng nhập ngay:
-        </p>
-        <div className="space-y-2.5 text-xs">
+      {/* Demo Accounts */}
+      <div className="bg-[#FAFAFA] border border-neutral-200 p-7 space-y-4">
+        <div className="text-sm font-semibold text-black uppercase tracking-wide">Tài khoản dùng thử</div>
+        <p className="text-xs text-neutral-500">Chọn một tài khoản để đăng nhập nhanh:</p>
+        <div className="space-y-2 text-xs">
           {[
-            { label: "Khách hàng (có sẵn 50.000 Xu)", email: "trainer@pokevault.vn", pass: "Trainer123!" },
-            { label: "Quản lý cửa hàng (Admin)", email: "admin@pokevault.vn", pass: "Admin123!" },
-            { label: "Nhân viên kho & đóng gói", email: "warehouse@pokevault.vn", pass: "Staff123!" },
+            { label: "Khách hàng (50.000 điểm)", email: "trainer@pokevault.vn", pass: "Trainer123!" },
+            { label: "Quản trị viên (Admin)", email: "admin@pokevault.vn", pass: "Admin123!" },
+            { label: "Nhân viên kho", email: "warehouse@pokevault.vn", pass: "Staff123!" },
             { label: "Nhân viên CSKH", email: "cskh@pokevault.vn", pass: "Staff123!" }
           ].map((acc) => (
             <button
@@ -228,13 +228,13 @@ export default function LoginPage() {
                 setPassword(acc.pass);
                 performLogin(acc.email, acc.pass);
               }}
-              className="w-full text-left p-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.13] border border-white/10 transition flex items-center justify-between gap-2"
+              className="w-full text-left p-3 bg-white border border-neutral-200 hover:border-black flex items-center justify-between gap-2 transition-colors"
             >
               <div>
-                <div className="font-bold text-amber-300">{acc.label}</div>
-                <div className="text-stone-300 mt-0.5">{acc.email} • {acc.pass}</div>
+                <div className="font-medium text-black">{acc.label}</div>
+                <div className="text-neutral-500 mt-0.5">{acc.email} · {acc.pass}</div>
               </div>
-              <span className="text-[11px] font-semibold text-stone-300 shrink-0">Vào ngay →</span>
+              <span className="text-[11px] font-medium text-black shrink-0">Đăng nhập</span>
             </button>
           ))}
         </div>

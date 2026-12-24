@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { ShieldCheck, Ticket, Coins, Truck, QrCode, CheckCircle2, XCircle, AlertCircle } from "lucide-react";
+import { QrCode, CheckCircle2, XCircle, AlertCircle } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { Address, CheckoutPreview, OrderRecord, Voucher } from "@/lib/types";
 import { formatDateTime, formatVnd } from "@/lib/format";
@@ -127,9 +127,11 @@ export default function CheckoutPage() {
 
   if (!user) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16 text-center">
-        <p className="text-stone-600 mb-4">Bạn cần đăng nhập trước khi đặt hàng.</p>
-        <Link href="/login" className="px-5 py-2.5 rounded-xl bg-[#C12B2B] text-white font-bold text-sm">Đăng nhập</Link>
+      <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
+        <p className="text-sm text-neutral-600">Vui lòng đăng nhập để thanh toán.</p>
+        <Link href="/login" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
+          Đăng nhập
+        </Link>
       </div>
     );
   }
@@ -141,66 +143,66 @@ export default function CheckoutPage() {
 
     return (
       <div className="max-w-3xl mx-auto px-4 py-10">
-        <div className="bg-white rounded-3xl border border-[#E7E2D8] p-8 shadow-sm space-y-6">
+        <div className="bg-white border border-neutral-200 p-8 space-y-6">
           <div className="text-center space-y-2">
             {isFailed ? (
-              <XCircle className="w-14 h-14 text-[#C12B2B] mx-auto" />
+              <XCircle className="w-12 h-12 text-red-700 mx-auto" />
             ) : (
-              <CheckCircle2 className="w-14 h-14 text-emerald-600 mx-auto" />
+              <CheckCircle2 className="w-12 h-12 text-black mx-auto" />
             )}
-            <h1 className="text-2xl font-black text-stone-900">
+            <h1 className="text-xl font-semibold text-black">
               {isPaid
-                ? "Đã nhận thanh toán & xác nhận đơn!"
+                ? "Thanh toán thành công"
                 : isFailed
-                ? "Thanh toán chưa thành công"
+                ? "Thanh toán không thành công"
                 : createdOrder.paymentMethod === "COD"
-                ? "Đặt hàng thành công!"
-                : "Quét mã VietQR để hoàn tất đơn"}
+                ? "Đặt hàng thành công"
+                : "Chờ thanh toán VietQR"}
             </h1>
-            <p className="text-sm text-stone-500">
-              Mã đơn: <strong className="text-stone-900">{createdOrder.orderCode}</strong> • Trạng thái:{" "}
-              <strong className="text-[#C12B2B]">{createdOrder.status}</strong>
+            <p className="text-xs text-neutral-600">
+              Mã đơn: <strong className="text-black">{createdOrder.orderCode}</strong> · Trạng thái:{" "}
+              <strong className="text-black">{createdOrder.status}</strong>
             </p>
           </div>
 
           {needQr && createdOrder.paymentInfo && (
-            <div className="grid sm:grid-cols-2 gap-6 items-center bg-[#FAF9F6] rounded-2xl p-5 border border-[#E7E2D8]">
+            <div className="grid sm:grid-cols-2 gap-6 items-center bg-[#FAFAFA] p-5 border border-neutral-200">
               <div className="text-center">
                 {createdOrder.paymentInfo.qrUrl && (
                   <img
                     src={createdOrder.paymentInfo.qrUrl}
                     alt="VietQR"
-                    className="w-56 mx-auto rounded-xl border bg-white p-2 shadow-sm"
+                    className="w-52 mx-auto border border-neutral-200 bg-white p-2"
                   />
                 )}
-                <div className="text-[11px] text-[#9A6700] font-bold mt-2">
-                  Shop giữ hàng đến: {formatDateTime(createdOrder.paymentExpiresAt)}
+                <div className="text-[11px] text-neutral-600 mt-2">
+                  Giữ hàng đến: <strong className="text-black">{formatDateTime(createdOrder.paymentExpiresAt)}</strong>
                 </div>
               </div>
-              <div className="space-y-2 text-xs text-stone-700">
-                <div className="font-bold text-sm flex items-center gap-1.5 text-stone-900">
-                  <QrCode className="w-4 h-4 text-[#C12B2B]" /> Thông tin chuyển khoản
+              <div className="space-y-2 text-xs text-neutral-700">
+                <div className="font-semibold text-sm flex items-center gap-1.5 text-black">
+                  <QrCode className="w-4 h-4" /> Thông tin chuyển khoản
                 </div>
-                <div>Ngân hàng: <strong>{createdOrder.paymentInfo.bankId}</strong></div>
-                <div>Số tài khoản: <strong>{createdOrder.paymentInfo.accountNo}</strong></div>
-                <div>Chủ tài khoản: <strong>{createdOrder.paymentInfo.accountName}</strong></div>
-                <div>Số tiền: <strong className="text-[#C12B2B] text-sm">{formatVnd(createdOrder.grandTotal)}</strong></div>
-                <div>Nội dung: <code className="bg-amber-100 px-2 py-0.5 rounded font-bold">{createdOrder.paymentInfo.transferContent}</code></div>
+                <div>Ngân hàng: <strong className="text-black">{createdOrder.paymentInfo.bankId}</strong></div>
+                <div>Số tài khoản: <strong className="text-black">{createdOrder.paymentInfo.accountNo}</strong></div>
+                <div>Chủ tài khoản: <strong className="text-black">{createdOrder.paymentInfo.accountName}</strong></div>
+                <div>Số tiền: <strong className="text-black text-sm">{formatVnd(createdOrder.grandTotal)}</strong></div>
+                <div>Nội dung: <code className="bg-white border border-neutral-300 px-2 py-0.5 font-semibold text-black">{createdOrder.paymentInfo.transferContent}</code></div>
 
-                <div className="pt-3 border-t border-stone-200 space-y-2">
-                  <div className="text-[11px] text-stone-500 font-semibold">Thử nghiệm xác nhận chuyển khoản:</div>
+                <div className="pt-3 border-t border-neutral-200 space-y-2">
+                  <div className="text-[11px] text-neutral-500">Mô phỏng phản hồi thanh toán:</div>
                   <div className="flex gap-2">
                     <button
                       onClick={() => simulatePayment(true)}
-                      className="flex-1 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
+                      className="flex-1 py-2 bg-black hover:bg-neutral-800 text-white font-medium"
                     >
-                      Xác nhận đã chuyển
+                      Đã thanh toán
                     </button>
                     <button
                       onClick={() => simulatePayment(false)}
-                      className="flex-1 py-2 rounded-xl bg-[#C12B2B] hover:bg-[#9E1F1F] text-white font-bold"
+                      className="flex-1 py-2 border border-neutral-300 bg-white hover:border-black text-black font-medium"
                     >
-                      Báo lỗi giao dịch
+                      Thất bại
                     </button>
                   </div>
                 </div>
@@ -209,11 +211,11 @@ export default function CheckoutPage() {
           )}
 
           <div className="flex justify-center gap-3 pt-2">
-            <Link href="/account" className="px-5 py-2.5 rounded-xl bg-[#1C1917] text-white font-bold text-sm">
-              Xem đơn hàng của tôi
+            <Link href="/account" className="px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
+              Xem đơn hàng
             </Link>
-            <Link href="/products" className="px-5 py-2.5 rounded-xl border border-[#E5DFD5] font-bold text-sm text-stone-700">
-              Xem thêm thẻ khác
+            <Link href="/products" className="px-5 py-2.5 border border-neutral-300 text-black text-xs font-medium uppercase hover:border-black">
+              Tiếp tục mua sắm
             </Link>
           </div>
         </div>
@@ -222,21 +224,29 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-black text-stone-900 mb-6">Thanh toán đơn hàng</h1>
+    <div className="max-w-[1280px] mx-auto px-4 py-8">
+      <div className="text-xs text-neutral-500 mb-4">
+        <Link href="/" className="hover:text-black">Trang chủ</Link>
+        <span className="mx-2">/</span>
+        <Link href="/cart" className="hover:text-black">Giỏ hàng</Link>
+        <span className="mx-2">/</span>
+        <span className="text-black">Thanh toán</span>
+      </div>
 
-      <div className="grid lg:grid-cols-3 gap-6">
+      <h1 className="text-xl font-semibold text-black mb-6">Thanh toán</h1>
+
+      <div className="grid lg:grid-cols-3 gap-8 items-start">
         <div className="lg:col-span-2 space-y-6">
           {/* 1. Address */}
-          <div className="bg-white rounded-2xl border border-[#E7E2D8] p-6 space-y-4">
-            <h2 className="font-extrabold text-base text-stone-900">1. Địa chỉ nhận hàng</h2>
+          <div className="border border-neutral-200 p-6 space-y-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-black">1. Thông tin giao hàng</h2>
             {addresses.length > 0 && (
               <div className="space-y-2">
                 {addresses.map((a) => (
                   <label
                     key={a.id}
-                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer ${
-                      selectedAddressId === a.id ? "border-[#C12B2B] bg-[#FDF2F2]/60" : "border-[#E5DFD5]"
+                    className={`flex items-start gap-3 p-3.5 border cursor-pointer ${
+                      selectedAddressId === a.id ? "border-black bg-[#FAFAFA]" : "border-neutral-200"
                     }`}
                   >
                     <input
@@ -246,24 +256,25 @@ export default function CheckoutPage() {
                         setSelectedAddressId(a.id);
                         loadPreview(a.province, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse);
                       }}
-                      className="mt-1"
+                      className="mt-1 accent-black"
                     />
                     <div className="text-xs">
-                      <div className="font-bold text-stone-900">
-                        {a.receiverName} • {a.phone}{" "}
-                        {a.isDefault && <span className="ml-1 px-1.5 py-0.5 bg-stone-200 text-stone-700 rounded text-[10px]">Mặc định</span>}
+                      <div className="font-semibold text-black">
+                        {a.receiverName} · {a.phone}
+                        {a.isDefault && <span className="ml-2 px-1.5 py-0.5 bg-neutral-200 text-neutral-700 text-[10px] font-medium">Mặc định</span>}
                       </div>
-                      <div className="text-stone-600 mt-0.5">{a.fullAddress}</div>
+                      <div className="text-neutral-600 mt-0.5">{a.fullAddress}</div>
                     </div>
                   </label>
                 ))}
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#C12B2B] cursor-pointer pt-1">
+                <label className="flex items-center gap-2 text-xs font-medium text-black cursor-pointer pt-1">
                   <input
                     type="radio"
                     checked={selectedAddressId === "NEW"}
                     onChange={() => setSelectedAddressId("NEW")}
+                    className="accent-black"
                   />
-                  Giao tới địa chỉ khác
+                  Giao tới địa chỉ mới
                 </label>
               </div>
             )}
@@ -274,13 +285,13 @@ export default function CheckoutPage() {
                   value={receiverName}
                   onChange={(e) => setReceiverName(e.target.value)}
                   placeholder="Họ tên người nhận *"
-                  className="px-3 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]"
+                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
                 />
                 <input
                   value={receiverPhone}
                   onChange={(e) => setReceiverPhone(e.target.value)}
-                  placeholder="Số điện thoại (09...) *"
-                  className="px-3 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]"
+                  placeholder="Số điện thoại *"
+                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
                 />
                 <select
                   value={province}
@@ -288,10 +299,10 @@ export default function CheckoutPage() {
                     setProvince(e.target.value);
                     loadPreview(e.target.value, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse);
                   }}
-                  className="px-3 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]"
+                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
                 >
-                  <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh (Có giao hỏa tốc)</option>
-                  <option value="Hà Nội">Hà Nội (Có giao hỏa tốc)</option>
+                  <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
+                  <option value="Hà Nội">Hà Nội</option>
                   <option value="Đà Nẵng">Đà Nẵng</option>
                   <option value="Cần Thơ">Cần Thơ</option>
                   <option value="Bình Dương">Bình Dương</option>
@@ -300,24 +311,22 @@ export default function CheckoutPage() {
                 <input
                   value={fullAddress}
                   onChange={(e) => setFullAddress(e.target.value)}
-                  placeholder="Số nhà, đường, phường/xã, quận/huyện *"
-                  className="px-3 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]"
+                  placeholder="Địa chỉ cụ thể *"
+                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
                 />
               </div>
             )}
           </div>
 
           {/* 2. Shipping */}
-          <div className="bg-white rounded-2xl border border-[#E7E2D8] p-6 space-y-3">
-            <h2 className="font-extrabold text-base flex items-center gap-2 text-stone-900">
-              <Truck className="w-5 h-5 text-[#C12B2B]" /> 2. Hình thức giao hàng
-            </h2>
+          <div className="border border-neutral-200 p-6 space-y-3">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-black">2. Phương thức vận chuyển</h2>
             <div className="grid sm:grid-cols-2 gap-3">
               {(preview?.availableShippingOptions || []).map((opt) => (
                 <label
                   key={opt.method}
-                  className={`p-4 rounded-xl border cursor-pointer flex items-start gap-3 ${
-                    shippingMethod === opt.method ? "border-[#C12B2B] bg-[#FDF2F2]/60" : "border-[#E5DFD5]"
+                  className={`p-4 border cursor-pointer flex items-start gap-3 ${
+                    shippingMethod === opt.method ? "border-black bg-[#FAFAFA]" : "border-neutral-200"
                   }`}
                 >
                   <input
@@ -327,12 +336,12 @@ export default function CheckoutPage() {
                       setShippingMethod(opt.method);
                       loadPreview(activeProvince, opt.method, voucherCode, shippingVoucherCode, pointsToUse);
                     }}
-                    className="mt-1"
+                    className="mt-1 accent-black"
                   />
                   <div className="text-xs flex-1">
-                    <div className="font-bold text-stone-900">{opt.label}</div>
-                    <div className="text-stone-500 mt-0.5">Dự kiến: {opt.eta}</div>
-                    <div className="font-extrabold text-[#C12B2B] mt-1">{formatVnd(opt.fee)}</div>
+                    <div className="font-semibold text-black">{opt.label}</div>
+                    <div className="text-neutral-500 mt-0.5">{opt.eta}</div>
+                    <div className="font-bold text-black mt-1">{formatVnd(opt.fee)}</div>
                   </div>
                 </label>
               ))}
@@ -340,32 +349,30 @@ export default function CheckoutPage() {
           </div>
 
           {/* 3. Vouchers & Points */}
-          <div className="bg-white rounded-2xl border border-[#E7E2D8] p-6 space-y-4">
-            <h2 className="font-extrabold text-base flex items-center gap-2 text-stone-900">
-              <Ticket className="w-5 h-5 text-amber-600" /> 3. Mã giảm giá &amp; Điểm thưởng
-            </h2>
+          <div className="border border-neutral-200 p-6 space-y-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-black">3. Mã giảm giá &amp; Điểm thưởng</h2>
             <div className="grid sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="font-semibold text-stone-700">Mã giảm tiền hàng</label>
+                <label className="font-medium text-neutral-700">Mã giảm giá đơn hàng</label>
                 <select
                   value={voucherCode}
                   onChange={(e) => setVoucherCode(e.target.value)}
-                  className="mt-1 w-full px-3 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]"
+                  className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
                 >
-                  <option value="">-- Không áp dụng --</option>
+                  <option value="">Không áp dụng</option>
                   {vouchers.filter((v) => v.voucherType !== "FREE_SHIPPING" && v.usableNow).map((v) => (
                     <option key={v.id} value={v.code}>{v.code} — {v.title}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="font-semibold text-stone-700">Mã giảm phí ship</label>
+                <label className="font-medium text-neutral-700">Mã miễn phí vận chuyển</label>
                 <select
                   value={shippingVoucherCode}
                   onChange={(e) => setShippingVoucherCode(e.target.value)}
-                  className="mt-1 w-full px-3 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]"
+                  className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
                 >
-                  <option value="">-- Không áp dụng --</option>
+                  <option value="">Không áp dụng</option>
                   {vouchers.filter((v) => v.voucherType === "FREE_SHIPPING" && v.usableNow).map((v) => (
                     <option key={v.id} value={v.code}>{v.code} — {v.title}</option>
                   ))}
@@ -373,15 +380,12 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#FEF9EC] border border-[#F3DFA2] flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2">
-                <Coins className="w-5 h-5 text-amber-600" />
-                <div>
-                  <div className="font-bold text-stone-900">Dùng điểm Xu (1 Xu = 1₫)</div>
-                  <div className="text-stone-600">
-                    Đang có: <strong>{(preview?.userPointBalance ?? user.pointBalance).toLocaleString()}</strong> • Dùng tối đa cho đơn này:{" "}
-                    <strong>{(preview?.maxUsablePoints ?? 0).toLocaleString()}</strong>
-                  </div>
+            <div className="p-4 bg-[#FAFAFA] border border-neutral-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <div className="font-semibold text-black">Sử dụng điểm tích lũy (1 điểm = 1₫)</div>
+                <div className="text-neutral-500 mt-0.5">
+                  Số dư: <strong className="text-black">{(preview?.userPointBalance ?? user.pointBalance).toLocaleString()}</strong> · Tối đa cho đơn này:{" "}
+                  <strong className="text-black">{(preview?.maxUsablePoints ?? 0).toLocaleString()}</strong>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -391,12 +395,12 @@ export default function CheckoutPage() {
                   max={preview?.maxUsablePoints ?? 0}
                   value={pointsToUse}
                   onChange={(e) => setPointsToUse(Math.max(0, Number(e.target.value)))}
-                  className="w-28 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white font-bold"
+                  className="w-28 px-2.5 py-2 border border-neutral-300 bg-white font-medium text-black"
                 />
                 <button
                   type="button"
                   onClick={applyPromos}
-                  className="px-4 py-2 rounded-xl bg-[#1C1917] hover:bg-[#C12B2B] text-white font-bold transition"
+                  className="px-4 py-2 bg-black hover:bg-neutral-800 text-white font-medium"
                 >
                   Áp dụng
                 </button>
@@ -405,26 +409,24 @@ export default function CheckoutPage() {
           </div>
 
           {/* 4. Payment */}
-          <div className="bg-white rounded-2xl border border-[#E7E2D8] p-6 space-y-3">
-            <h2 className="font-extrabold text-base flex items-center gap-2 text-stone-900">
-              <ShieldCheck className="w-5 h-5 text-emerald-700" /> 4. Thanh toán
-            </h2>
-            <div className="space-y-2.5 text-xs">
+          <div className="border border-neutral-200 p-6 space-y-3">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-black">4. Phương thức thanh toán</h2>
+            <div className="space-y-2 text-xs">
               {[
-                { id: "VIETQR", title: "Chuyển khoản VietQR", desc: "Quét mã thanh toán nhanh, giữ chỗ hàng trong 15 phút." },
+                { id: "VIETQR", title: "Chuyển khoản VietQR", desc: "Giữ hàng trong 15 phút để hoàn tất chuyển khoản." },
                 { id: "MOMO", title: "Ví MoMo", desc: "Thanh toán qua ứng dụng MoMo." },
-                { id: "COD", title: "Thanh toán khi nhận hàng (COD)", desc: "Kiểm tra hàng rồi thanh toán (áp dụng đơn có sẵn từ 3.000.000₫ trở xuống)." }
+                { id: "COD", title: "Thanh toán khi nhận hàng (COD)", desc: "Áp dụng cho sản phẩm có sẵn với giá trị từ 3.000.000₫ trở xuống." }
               ].map((m) => {
                 const disabled = m.id === "COD" && preview && !preview.codAllowed;
                 return (
                   <label
                     key={m.id}
-                    className={`flex items-start gap-3 p-3.5 rounded-xl border ${
+                    className={`flex items-start gap-3 p-3.5 border ${
                       disabled
-                        ? "bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed"
+                        ? "bg-neutral-50 border-neutral-200 opacity-60 cursor-not-allowed"
                         : paymentMethod === m.id
-                        ? "border-[#C12B2B] bg-[#FDF2F2]/60 cursor-pointer"
-                        : "border-[#E5DFD5] cursor-pointer"
+                        ? "border-black bg-[#FAFAFA] cursor-pointer"
+                        : "border-neutral-200 cursor-pointer"
                     }`}
                   >
                     <input
@@ -432,13 +434,13 @@ export default function CheckoutPage() {
                       disabled={Boolean(disabled)}
                       checked={paymentMethod === m.id}
                       onChange={() => setPaymentMethod(m.id)}
-                      className="mt-1"
+                      className="mt-1 accent-black"
                     />
                     <div>
-                      <div className="font-bold text-stone-900">{m.title}</div>
-                      <div className="text-stone-500 mt-0.5">{m.desc}</div>
+                      <div className="font-semibold text-black">{m.title}</div>
+                      <div className="text-neutral-500 mt-0.5">{m.desc}</div>
                       {disabled && preview?.codDisabledReason && (
-                        <div className="mt-1 text-[#C12B2B] font-semibold flex items-center gap-1">
+                        <div className="mt-1 text-red-700 font-medium flex items-center gap-1">
                           <AlertCircle className="w-3.5 h-3.5" /> {preview.codDisabledReason}
                         </div>
                       )}
@@ -450,68 +452,68 @@ export default function CheckoutPage() {
             <textarea
               value={customerNote}
               onChange={(e) => setCustomerNote(e.target.value)}
-              placeholder="Ghi chú cho shop (VD: giao giờ hành chính...)"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs mt-2"
+              placeholder="Ghi chú đơn hàng (tùy chọn)"
+              className="w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-xs mt-2"
               rows={2}
             />
           </div>
         </div>
 
         {/* Summary */}
-        <div className="bg-white rounded-2xl border border-[#E7E2D8] p-6 h-fit space-y-4 sticky top-28">
-          <h2 className="font-extrabold text-lg text-stone-900">Tóm tắt đơn hàng</h2>
-          <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+        <div className="bg-[#FAFAFA] border border-neutral-200 p-6 space-y-4 sticky top-24">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-black">Tóm tắt đơn hàng</h2>
+          <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
             {(preview?.items || []).map((item) => (
-              <div key={item.variantId} className="flex gap-2.5 text-xs border-b border-stone-100 pb-2.5">
-                <img src={item.productImage || ""} alt={item.productName} className="w-10 h-12 object-contain" />
+              <div key={item.variantId} className="flex gap-3 text-xs border-b border-neutral-200 pb-3">
+                <img src={item.productImage || ""} alt={item.productName} className="w-11 h-11 object-contain bg-white border border-neutral-100 p-1" />
                 <div className="flex-1 min-w-0">
-                  <div className="font-bold line-clamp-1 text-stone-900">{item.productName}</div>
-                  <div className="text-stone-500">{item.variantSummary} × {item.quantity}</div>
+                  <div className="font-medium line-clamp-1 text-black">{item.productName}</div>
+                  <div className="text-neutral-500">{item.variantSummary} × {item.quantity}</div>
                 </div>
-                <div className="font-bold">{formatVnd(item.lineTotal)}</div>
+                <div className="font-semibold text-black">{formatVnd(item.lineTotal)}</div>
               </div>
             ))}
           </div>
 
-          <div className="space-y-2 text-xs border-t border-stone-100 pt-3">
+          <div className="space-y-2 text-xs pt-1">
             <div className="flex justify-between">
-              <span className="text-stone-500">Tiền hàng</span>
-              <span className="font-semibold">{formatVnd(preview?.subtotal)}</span>
+              <span className="text-neutral-600">Tạm tính</span>
+              <span className="font-medium text-black">{formatVnd(preview?.subtotal)}</span>
             </div>
             {(preview?.voucherDiscount || 0) > 0 && (
-              <div className="flex justify-between text-emerald-700 font-semibold">
+              <div className="flex justify-between text-black">
                 <span>Mã {preview?.appliedVoucherCode}</span>
                 <span>-{formatVnd(preview?.voucherDiscount)}</span>
               </div>
             )}
             {(preview?.pointDiscount || 0) > 0 && (
-              <div className="flex justify-between text-[#9A6700] font-semibold">
-                <span>Dùng {preview?.pointsApplied} Xu</span>
+              <div className="flex justify-between text-black">
+                <span>Điểm thưởng ({preview?.pointsApplied})</span>
                 <span>-{formatVnd(preview?.pointDiscount)}</span>
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-stone-500">Phí vận chuyển</span>
-              <span>+{formatVnd(preview?.shippingFee)}</span>
+              <span className="text-neutral-600">Phí vận chuyển</span>
+              <span className="text-black">+{formatVnd(preview?.shippingFee)}</span>
             </div>
             {(preview?.shippingDiscount || 0) > 0 && (
-              <div className="flex justify-between text-emerald-700 font-semibold">
-                <span>Freeship ({preview?.appliedShippingVoucherCode})</span>
+              <div className="flex justify-between text-black">
+                <span>Giảm phí ship ({preview?.appliedShippingVoucherCode})</span>
                 <span>-{formatVnd(preview?.shippingDiscount)}</span>
               </div>
             )}
-            <div className="flex justify-between text-base font-black text-stone-900 border-t border-stone-200 pt-3">
-              <span>Cần thanh toán</span>
-              <span className="text-[#C12B2B]">{formatVnd(preview?.grandTotal)}</span>
+            <div className="flex justify-between text-base font-bold text-black border-t border-neutral-300 pt-3">
+              <span>Tổng cộng</span>
+              <span>{formatVnd(preview?.grandTotal)}</span>
             </div>
           </div>
 
           <button
             disabled={submitting || !preview || preview.items.length === 0}
             onClick={placeOrder}
-            className="w-full py-3.5 rounded-xl bg-[#C12B2B] hover:bg-[#9E1F1F] text-white font-bold text-sm disabled:bg-stone-300 transition"
+            className="w-full py-3.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:bg-neutral-300"
           >
-            {submitting ? "Đang tạo đơn..." : "Đặt hàng ngay"}
+            {submitting ? "Đang xử lý..." : "Đặt hàng"}
           </button>
         </div>
       </div>

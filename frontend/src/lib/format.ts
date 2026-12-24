@@ -16,23 +16,23 @@ export function formatDateTime(iso?: string | null): string {
 }
 
 export const ORDER_STATUS_META: Record<string, { label: string; color: string }> = {
-  PENDING_PAYMENT: { label: "Chờ chuyển khoản", color: "bg-amber-50 text-amber-800 border-amber-200" },
-  PENDING_CONFIRM: { label: "Chờ shop xác nhận", color: "bg-sky-50 text-sky-800 border-sky-200" },
-  CONFIRMED: { label: "Đã xác nhận", color: "bg-blue-50 text-blue-800 border-blue-200" },
-  PACKING: { label: "Đang đóng gói", color: "bg-indigo-50 text-indigo-800 border-indigo-200" },
-  SHIPPING: { label: "Đang giao", color: "bg-purple-50 text-purple-800 border-purple-200" },
-  DELIVERED: { label: "Đã giao", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
+  PENDING_PAYMENT: { label: "Chờ thanh toán", color: "bg-neutral-100 text-neutral-800 border-neutral-300" },
+  PENDING_CONFIRM: { label: "Chờ xác nhận", color: "bg-neutral-100 text-neutral-800 border-neutral-300" },
+  CONFIRMED: { label: "Đã xác nhận", color: "bg-neutral-900 text-white border-neutral-900" },
+  PACKING: { label: "Đang đóng gói", color: "bg-neutral-100 text-black border-neutral-400" },
+  SHIPPING: { label: "Đang vận chuyển", color: "bg-neutral-100 text-black border-neutral-400" },
+  DELIVERED: { label: "Đã giao hàng", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
   COMPLETED: { label: "Hoàn thành", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  CANCELLED: { label: "Đã hủy", color: "bg-stone-100 text-stone-600 border-stone-200" },
-  RETURN_REQUESTED: { label: "Đang yêu cầu đổi trả", color: "bg-orange-50 text-orange-800 border-orange-200" },
-  RETURN_APPROVED: { label: "Đã duyệt đổi trả", color: "bg-amber-50 text-amber-800 border-amber-200" },
+  CANCELLED: { label: "Đã hủy", color: "bg-neutral-100 text-neutral-500 border-neutral-200" },
+  RETURN_REQUESTED: { label: "Yêu cầu đổi trả", color: "bg-neutral-100 text-neutral-800 border-neutral-400" },
+  RETURN_APPROVED: { label: "Đã duyệt đổi trả", color: "bg-neutral-900 text-white border-neutral-900" },
   RETURN_REJECTED: { label: "Từ chối đổi trả", color: "bg-red-50 text-red-700 border-red-200" },
-  REFUNDED: { label: "Đã hoàn tiền", color: "bg-teal-50 text-teal-800 border-teal-200" }
+  REFUNDED: { label: "Đã hoàn tiền", color: "bg-neutral-100 text-neutral-700 border-neutral-300" }
 };
 
 export const PRODUCT_TYPE_LABEL: Record<string, string> = {
   SINGLE: "Thẻ lẻ",
-  SEALED: "Hộp nguyên seal",
-  GRADED: "Thẻ PSA / CGC",
+  SEALED: "Sản phẩm Sealed",
+  GRADED: "Thẻ chấm điểm",
   ACCESSORY: "Phụ kiện"
 };

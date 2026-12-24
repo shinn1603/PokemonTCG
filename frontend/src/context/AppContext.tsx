@@ -100,7 +100,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addToCart = async (variantId: number, quantity = 1) => {
     if (!user) {
-      toast("Bạn cần đăng nhập để thêm vào giỏ hàng.", "error");
+      toast("Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.", "error");
       return;
     }
     try {
@@ -121,11 +121,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (prev.includes(productId)) {
         next = prev.filter((id) => id !== productId);
       } else if (prev.length >= 4) {
-        toast("Chỉ so sánh tối đa 4 thẻ cùng lúc.", "error");
+        toast("Chỉ so sánh tối đa 4 sản phẩm.", "error");
         return prev;
       } else {
         next = [...prev, productId];
-        toast("Đã thêm vào bảng so sánh.", "info");
+        toast("Đã thêm vào danh sách so sánh.", "info");
       }
       localStorage.setItem("pv_compare_ids", JSON.stringify(next));
       return next;
@@ -159,12 +159,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
+            className={`px-4 py-3 text-xs font-medium border shadow-sm ${
               t.type === "error"
-                ? "bg-[#B42323] text-white border-[#911B1B]"
-                : t.type === "info"
-                ? "bg-stone-900 text-stone-50 border-stone-800"
-                : "bg-emerald-700 text-white border-emerald-800"
+                ? "bg-white text-red-700 border-red-300"
+                : "bg-black text-white border-black"
             }`}
           >
             {t.text}

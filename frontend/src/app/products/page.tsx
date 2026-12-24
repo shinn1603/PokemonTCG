@@ -1,8 +1,8 @@
 "use client";
 
 import React, { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Filter, RotateCcw } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { PageResponse, ProductSummary, TcgSet } from "@/lib/types";
 import ProductCard from "@/components/ProductCard";
@@ -32,7 +32,7 @@ function ProductsContent() {
   const [maxPrice, setMaxPrice] = useState("");
   const [preorder, setPreorder] = useState(sp.get("preorder") === "true");
   const [inStockOnly, setInStockOnly] = useState(false);
-  const [sortBy, setSortBy] = useState("newest");
+  const [sortBy, setSortBy] = useState(sp.get("sortBy") || "newest");
   const [page, setPage] = useState(0);
 
   useEffect(() => {
@@ -40,6 +40,7 @@ function ProductsContent() {
     setProductType(sp.get("productType") || "");
     setSetId(sp.get("setId") || "");
     setPreorder(sp.get("preorder") === "true");
+    if (sp.get("sortBy")) setSortBy(sp.get("sortBy") || "newest");
     setPage(0);
   }, [sp]);
 
@@ -62,7 +63,7 @@ function ProductsContent() {
     if (inStockOnly) params.set("inStockOnly", "true");
     params.set("sortBy", sortBy);
     params.set("page", String(page));
-    params.set("size", "12");
+    params.set("size", "16");
 
     setLoading(true);
     apiFetch<PageResponse<ProductSummary>>(`/api/v1/catalog/products?${params.toString()}`)
@@ -87,84 +88,101 @@ function ProductsContent() {
     setPage(0);
   };
 
+  const heading = preorder
+    ? "Sắp về"
+    : productType === "SINGLE"
+    ? "Thẻ lẻ (Singles)"
+    : productType === "SEALED"
+    ? "Sản phẩm Sealed"
+    : productType === "GRADED"
+    ? "Thẻ Graded (PSA / CGC)"
+    : productType === "ACCESSORY"
+    ? "Phụ kiện"
+    : "Tất cả sản phẩm";
+
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-black text-stone-900">Tất cả sản phẩm</h1>
-          <p className="text-xs text-stone-500 mt-0.5">
-            Đang hiển thị <strong>{data?.totalElements ?? 0}</strong> mẫu có tại shop
-          </p>
-        </div>
-        <select
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value)}
-          className="px-3.5 py-2 rounded-xl border border-[#E5DFD5] bg-white text-sm font-medium text-stone-800"
-        >
-          <option value="newest">Mới về &amp; Nổi bật</option>
-          <option value="best_selling">Bán chạy nhất</option>
-          <option value="price_asc">Giá thấp đến cao</option>
-          <option value="price_desc">Giá cao đến thấp</option>
-          <option value="rating">Đánh giá tốt nhất</option>
-        </select>
+    <div className="max-w-[1280px] mx-auto px-4 py-6">
+      {/* Breadcrumb */}
+      <div className="text-xs text-neutral-500 mb-4 flex items-center gap-2">
+        <Link href="/" className="hover:text-black">Trang chủ</Link>
+        <span>/</span>
+        <span className="text-black">{heading}</span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <aside className="bg-white rounded-2xl border border-[#E7E2D8] p-5 h-fit space-y-4">
-          <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-            <div className="font-bold text-sm flex items-center gap-2 text-stone-900">
-              <Filter className="w-4 h-4 text-[#C12B2B]" /> Lọc sản phẩm
-            </div>
-            <button onClick={resetAll} className="text-xs text-[#C12B2B] hover:underline flex items-center gap-1">
-              <RotateCcw className="w-3 h-3" /> Bỏ lọc
-            </button>
+      {/* Header + Sort Row */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-4 mb-6">
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-xl font-bold uppercase tracking-wide text-black">{heading}</h1>
+          <span className="text-xs text-neutral-500">({data?.totalElements ?? 0} sản phẩm)</span>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-neutral-500">Sắp xếp:</span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="px-3 py-1.5 border border-neutral-300 bg-white text-black focus:outline-none focus:border-black"
+          >
+            <option value="newest">Mặc định</option>
+            <option value="best_selling">Bán chạy nhất</option>
+            <option value="price_asc">Giá tăng dần</option>
+            <option value="price_desc">Giá giảm dần</option>
+            <option value="name_asc">Tên A–Z</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Clean Sidebar Filters */}
+        <aside className="lg:col-span-3 space-y-5 text-xs">
+          <div className="flex items-center justify-between border-b border-neutral-200 pb-2">
+            <span className="font-bold uppercase tracking-wider text-black">Bộ lọc sản phẩm</span>
+            <button onClick={resetAll} className="text-neutral-500 hover:text-black underline">Hủy lọc</button>
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-stone-700">Tên thẻ / Số thẻ</label>
+          <div className="space-y-1.5">
+            <div className="font-semibold text-black">Từ khóa</div>
             <input
               value={q}
               onChange={(e) => { setQ(e.target.value); setPage(0); }}
-              placeholder="Charizard, 199/165..."
-              className="mt-1 w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs"
+              placeholder="Tên thẻ, số thẻ..."
+              className="w-full px-3 py-2 border border-neutral-300 focus:outline-none focus:border-black"
             />
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-stone-700">Loại hàng</label>
+          <div className="space-y-1.5">
+            <div className="font-semibold text-black">Danh mục</div>
             <select
               value={productType}
               onChange={(e) => { setProductType(e.target.value); setPage(0); }}
-              className="mt-1 w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs"
+              className="w-full px-3 py-2 border border-neutral-300 bg-white focus:outline-none focus:border-black"
             >
               <option value="">Tất cả</option>
-              <option value="SINGLE">Thẻ lẻ (Singles)</option>
-              <option value="SEALED">Hộp nguyên seal</option>
-              <option value="GRADED">Thẻ PSA / BGS / CGC</option>
+              <option value="SINGLE">Thẻ lẻ</option>
+              <option value="SEALED">Sealed (Box / ETB / Pack)</option>
+              <option value="GRADED">Graded (PSA / BGS / CGC)</option>
               <option value="ACCESSORY">Phụ kiện</option>
             </select>
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-stone-700">Set bài</label>
+          <div className="space-y-1.5">
+            <div className="font-semibold text-black">Bộ mở rộng (Set)</div>
             <select
               value={setId}
               onChange={(e) => { setSetId(e.target.value); setPage(0); }}
-              className="mt-1 w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs"
+              className="w-full px-3 py-2 border border-neutral-300 bg-white focus:outline-none focus:border-black"
             >
-              <option value="">Tất cả các Set</option>
-              {meta?.sets.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
+              <option value="">Tất cả</option>
+              {meta?.sets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-stone-700">Độ hiếm</label>
+          <div className="space-y-1.5">
+            <div className="font-semibold text-black">Độ hiếm</div>
             <select
               value={rarity}
               onChange={(e) => { setRarity(e.target.value); setPage(0); }}
-              className="mt-1 w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs"
+              className="w-full px-3 py-2 border border-neutral-300 bg-white focus:outline-none focus:border-black"
             >
               <option value="">Tất cả</option>
               {meta?.rarities.map((r) => <option key={r} value={r}>{r}</option>)}
@@ -172,23 +190,23 @@ function ProductsContent() {
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs font-semibold text-stone-700">Ngôn ngữ</label>
+            <div className="space-y-1">
+              <div className="font-semibold text-black">Ngôn ngữ</div>
               <select
                 value={language}
                 onChange={(e) => { setLanguage(e.target.value); setPage(0); }}
-                className="mt-1 w-full px-2.5 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs"
+                className="w-full px-2 py-2 border border-neutral-300 bg-white"
               >
                 <option value="">Tất cả</option>
                 {meta?.languages.map((l) => <option key={l} value={l}>{l}</option>)}
               </select>
             </div>
-            <div>
-              <label className="text-xs font-semibold text-stone-700">Độ mới</label>
+            <div className="space-y-1">
+              <div className="font-semibold text-black">Tình trạng</div>
               <select
                 value={condition}
                 onChange={(e) => { setCondition(e.target.value); setPage(0); }}
-                className="mt-1 w-full px-2.5 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs"
+                className="w-full px-2 py-2 border border-neutral-300 bg-white"
               >
                 <option value="">Tất cả</option>
                 {meta?.conditions.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -196,72 +214,69 @@ function ProductsContent() {
             </div>
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-stone-700">Hãng chấm điểm</label>
+          <div className="space-y-1.5">
+            <div className="font-semibold text-black">Hãng chấm điểm</div>
             <select
               value={gradingCompany}
               onChange={(e) => { setGradingCompany(e.target.value); setPage(0); }}
-              className="mt-1 w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs"
+              className="w-full px-3 py-2 border border-neutral-300 bg-white"
             >
               <option value="">Tất cả</option>
               {meta?.gradingCompanies.map((g) => <option key={g} value={g}>{g}</option>)}
             </select>
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-stone-700">Khoảng giá (VNĐ)</label>
-            <div className="mt-1 grid grid-cols-2 gap-2">
+          <div className="space-y-1.5">
+            <div className="font-semibold text-black">Mức giá (VNĐ)</div>
+            <div className="grid grid-cols-2 gap-2">
               <input
                 type="number"
                 value={minPrice}
                 onChange={(e) => { setMinPrice(e.target.value); setPage(0); }}
                 placeholder="Từ"
-                className="px-2.5 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs"
+                className="px-2.5 py-2 border border-neutral-300"
               />
               <input
                 type="number"
                 value={maxPrice}
                 onChange={(e) => { setMaxPrice(e.target.value); setPage(0); }}
                 placeholder="Đến"
-                className="px-2.5 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6] text-xs"
+                className="px-2.5 py-2 border border-neutral-300"
               />
             </div>
           </div>
 
-          <div className="space-y-2 pt-1 text-xs text-stone-700">
+          <div className="space-y-2 pt-2 border-t border-neutral-200">
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={inStockOnly} onChange={(e) => { setInStockOnly(e.target.checked); setPage(0); }} />
-              <span>Chỉ xem hàng còn sẵn</span>
+              <span>Còn hàng</span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={preorder} onChange={(e) => { setPreorder(e.target.checked); setPage(0); }} />
-              <span>Chỉ xem hàng đặt trước</span>
+              <span>Sắp về (Pre-order)</span>
             </label>
           </div>
         </aside>
 
-        <div className="lg:col-span-3">
+        {/* Product Grid */}
+        <div className="lg:col-span-9">
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div key={i} className="h-80 rounded-2xl bg-stone-200/70 animate-pulse" />
-              ))}
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-5">
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <div key={i} className="aspect-square bg-neutral-100 animate-pulse" />)}
             </div>
           ) : data && data.items.length > 0 ? (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-                {data.items.map((p) => (
-                  <ProductCard key={p.id} product={p} />
-                ))}
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-5 gap-y-8">
+                {data.items.map((p) => <ProductCard key={p.id} product={p} />)}
               </div>
               {data.totalPages > 1 && (
-                <div className="flex justify-center gap-2 mt-8">
+                <div className="flex justify-center gap-1.5 mt-10">
                   {Array.from({ length: data.totalPages }).map((_, idx) => (
                     <button
                       key={idx}
                       onClick={() => setPage(idx)}
-                      className={`w-9 h-9 rounded-xl text-xs font-bold ${
-                        page === idx ? "bg-[#1C1917] text-white" : "bg-white border border-[#E5DFD5] text-stone-700"
+                      className={`w-8 h-8 text-xs font-medium border ${
+                        page === idx ? "bg-black text-white border-black" : "bg-white border-neutral-300 text-black hover:border-black"
                       }`}
                     >
                       {idx + 1}
@@ -271,10 +286,10 @@ function ProductsContent() {
               )}
             </>
           ) : (
-            <div className="bg-white rounded-2xl border border-[#E7E2D8] p-12 text-center">
-              <p className="text-stone-500 text-sm">Không có sản phẩm nào khớp với bộ lọc bạn chọn.</p>
-              <button onClick={resetAll} className="mt-3 px-4 py-2 rounded-xl bg-[#1C1917] text-white text-xs font-bold">
-                Xem lại tất cả
+            <div className="border border-neutral-200 py-16 text-center">
+              <p className="text-neutral-500 text-sm">Không tìm thấy sản phẩm phù hợp.</p>
+              <button onClick={resetAll} className="mt-3 px-4 py-2 bg-black text-white text-xs font-medium">
+                Xem tất cả sản phẩm
               </button>
             </div>
           )}
@@ -286,7 +301,7 @@ function ProductsContent() {
 
 export default function ProductsPage() {
   return (
-    <Suspense fallback={<div className="max-w-7xl mx-auto p-8 text-sm text-stone-500">Đang tải...</div>}>
+    <Suspense fallback={<div className="max-w-[1280px] mx-auto p-8 text-xs text-neutral-500">Đang tải...</div>}>
       <ProductsContent />
     </Suspense>
   );

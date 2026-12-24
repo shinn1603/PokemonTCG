@@ -3,17 +3,14 @@
 @tailwind utilities;
 
 body {
-  background-color: #F7F5F0;
-  color: #1C1917;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  background-color: #ffffff;
+  color: #111111;
 }
 
-.card-holo-hover {
-  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+.product-card-img {
+  transition: transform 0.3s ease;
 }
 
-.card-holo-hover:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 14px 30px -12px rgba(28, 25, 23, 0.14);
-  border-color: #D6CEC2;
+.group:hover .product-card-img {
+  transform: scale(1.04);
 }

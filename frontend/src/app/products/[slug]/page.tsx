@@ -10,8 +10,6 @@ import {
   ExternalLink,
   Share2,
   Star,
-  Award,
-  PackageCheck,
   Check
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -58,14 +56,14 @@ export default function ProductDetailPage() {
 
   const handleToggleWishlist = async () => {
     if (!user) {
-      toast("Bạn cần đăng nhập để lưu sản phẩm yêu thích.", "error");
+      toast("Vui lòng đăng nhập để lưu sản phẩm yêu thích.", "error");
       return;
     }
     if (!product) return;
     try {
       const res = await apiFetch<{ wishlisted: boolean }>(`/api/v1/catalog/wishlist/${product.id}`, { method: "POST" });
       setWishlisted(res.data.wishlisted);
-      toast(res.data.wishlisted ? "Đã lưu vào danh sách yêu thích." : "Đã bỏ khỏi danh sách yêu thích.", "info");
+      toast(res.data.wishlisted ? "Đã thêm vào danh sách yêu thích." : "Đã bỏ khỏi danh sách yêu thích.", "info");
     } catch (e: unknown) {
       toast((e as Error).message, "error");
     }
@@ -74,10 +72,10 @@ export default function ProductDetailPage() {
   const handleShare = (platform: "fb" | "x" | "copy") => {
     if (typeof window === "undefined") return;
     const url = window.location.href;
-    const text = `Xem ${product?.name} trên PokéVault`;
+    const text = `${product?.name} - PokéVault`;
     if (platform === "copy") {
       navigator.clipboard?.writeText(url);
-      toast("Đã sao chép đường link sản phẩm.");
+      toast("Đã sao chép liên kết.");
     } else if (platform === "fb") {
       window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, "_blank");
     } else {
@@ -86,14 +84,14 @@ export default function ProductDetailPage() {
   };
 
   if (loading) {
-    return <div className="max-w-7xl mx-auto px-4 py-16 text-center text-stone-500">Đang tải thông tin sản phẩm...</div>;
+    return <div className="max-w-[1280px] mx-auto px-4 py-16 text-center text-sm text-neutral-500">Đang tải sản phẩm...</div>;
   }
   if (!product) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-16 text-center">
-        <p className="text-stone-600 mb-4">Không tìm thấy sản phẩm này.</p>
-        <Link href="/products" className="px-4 py-2 rounded-xl bg-[#1C1917] text-white text-sm font-bold">
-          Về danh sách sản phẩm
+      <div className="max-w-[1280px] mx-auto px-4 py-16 text-center space-y-4">
+        <p className="text-sm text-neutral-600">Không tìm thấy sản phẩm.</p>
+        <Link href="/products" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium">
+          Xem tất cả sản phẩm
         </Link>
       </div>
     );
@@ -102,111 +100,109 @@ export default function ProductDetailPage() {
   const outOfStock = !selectedVariant || selectedVariant.availableStock <= 0;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 space-y-10">
-      <div className="text-xs text-stone-500 flex items-center gap-2">
-        <Link href="/" className="hover:text-[#C12B2B]">Trang chủ</Link>
+    <div className="max-w-[1280px] mx-auto px-4 py-8 space-y-12">
+      {/* Breadcrumb */}
+      <div className="text-xs text-neutral-500 flex flex-wrap items-center gap-2">
+        <Link href="/" className="hover:text-black">Trang chủ</Link>
         <span>/</span>
-        <Link href="/products" className="hover:text-[#C12B2B]">Sản phẩm</Link>
+        <Link href="/products" className="hover:text-black">Tất cả sản phẩm</Link>
         <span>/</span>
-        <span className="text-stone-800 font-semibold">{product.name}</span>
+        <span className="text-black">{product.name}</span>
       </div>
 
-      <div className="bg-white rounded-3xl border border-[#E7E2D8] p-6 lg:p-8 grid lg:grid-cols-2 gap-10">
-        <div className="bg-[#F4F1EA] rounded-2xl p-8 flex flex-col items-center justify-center">
+      {/* Main Two-Column Product Block */}
+      <div className="grid lg:grid-cols-2 gap-10 items-start">
+        <div className="bg-[#FAFAFA] border border-neutral-200 aspect-square flex flex-col items-center justify-center p-10 relative">
+          {product.preorder && (
+            <span className="absolute top-4 left-4 px-2.5 py-1 bg-black text-white text-[11px] font-medium">
+              Sắp về {product.expectedReleaseDate ? `· ${product.expectedReleaseDate}` : ""}
+            </span>
+          )}
           <img
             src={product.baseImageUrl || "https://images.pokemontcg.io/sv3pt5/symbol.png"}
             alt={product.name}
-            className="max-h-[440px] object-contain drop-shadow-2xl"
+            className="max-h-[420px] max-w-full object-contain"
           />
           {selectedVariant?.certVerifyUrl && (
             <a
               href={selectedVariant.certVerifyUrl}
               target="_blank"
               rel="noreferrer"
-              className="mt-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D] text-xs font-bold hover:bg-amber-200 transition"
+              className="mt-6 inline-flex items-center gap-1.5 px-3.5 py-2 border border-neutral-300 bg-white text-black text-xs font-medium hover:border-black"
             >
-              <Award className="w-4 h-4" />
-              Check mã {selectedVariant.gradingCompany} #{selectedVariant.certNumber}
+              Tra cứu chứng nhận {selectedVariant.gradingCompany} #{selectedVariant.certNumber}
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           )}
         </div>
 
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-1 rounded-lg bg-[#F7F5F0] border border-[#E5DFD5] text-stone-700 text-xs font-semibold">
+        <div className="space-y-6">
+          <div className="space-y-2 border-b border-neutral-200 pb-5">
+            <div className="text-xs text-neutral-500">
               {PRODUCT_TYPE_LABEL[product.productType]}
-            </span>
-            {product.set && (
-              <span className="px-2.5 py-1 rounded-lg bg-[#FEF9EC] border border-[#F3DFA2] text-[#9A6700] text-xs font-semibold">
-                {product.set.name}
+              {product.set ? ` · ${product.set.name}` : ""}
+            </div>
+            <h1 className="text-2xl font-semibold text-black leading-snug">{product.name}</h1>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-500 pt-1">
+              <span className="flex items-center gap-1 text-black font-medium">
+                <Star className="w-3.5 h-3.5 fill-black text-black" />
+                {Number(product.ratingAvg || 5).toFixed(1)} ({product.reviewCount} đánh giá)
               </span>
-            )}
-            {product.preorder && (
-              <span className="px-2.5 py-1 rounded-lg bg-[#1C1917] text-amber-300 text-xs font-bold">
-                Đặt trước • Dự kiến về {product.expectedReleaseDate || "sớm nhất"}
-              </span>
-            )}
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-black text-stone-900 leading-tight">{product.name}</h1>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs text-stone-500">
-            <span className="flex items-center gap-1 font-semibold text-amber-700">
-              <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-              {Number(product.ratingAvg || 5).toFixed(1)} ({product.reviewCount} đánh giá)
-            </span>
-            <span>•</span>
-            <span>Đã bán {product.soldCount}</span>
-            {selectedVariant && (
-              <>
-                <span>•</span>
-                <span>Mã: <code className="bg-[#F7F5F0] px-1.5 py-0.5 rounded text-stone-700">{selectedVariant.sku}</code></span>
-              </>
-            )}
-          </div>
-
-          <div className="bg-[#FAF9F6] rounded-2xl p-4 border border-[#E7E2D8]">
-            <div className="flex items-baseline gap-3">
-              <span className="text-3xl font-black text-[#C12B2B]">{formatVnd(selectedVariant?.price)}</span>
-              {selectedVariant?.originalPrice && selectedVariant.originalPrice > selectedVariant.price && (
-                <span className="text-sm text-stone-400 line-through">{formatVnd(selectedVariant.originalPrice)}</span>
+              <span>|</span>
+              <span>Đã bán {product.soldCount}</span>
+              {selectedVariant && (
+                <>
+                  <span>|</span>
+                  <span>SKU: {selectedVariant.sku}</span>
+                </>
               )}
             </div>
-            <div className="text-xs text-stone-500 mt-1">
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-baseline gap-3">
+              <span className="text-2xl font-bold text-black">{formatVnd(selectedVariant?.price)}</span>
+              {selectedVariant?.originalPrice && selectedVariant.originalPrice > selectedVariant.price && (
+                <span className="text-sm text-neutral-400 line-through">{formatVnd(selectedVariant.originalPrice)}</span>
+              )}
+            </div>
+            <div className="text-xs">
               {outOfStock ? (
-                <span className="text-[#C12B2B] font-bold">Tạm hết hàng</span>
+                <span className="text-neutral-500 font-medium">Hết hàng</span>
               ) : (
-                <span className="text-emerald-700 font-semibold">
-                  Sẵn kho {selectedVariant?.availableStock} cái
-                  {selectedVariant && selectedVariant.reservedStock > 0 ? ` (${selectedVariant.reservedStock} đang giữ chỗ thanh toán)` : ""}
+                <span className="text-neutral-700">
+                  Còn {selectedVariant?.availableStock} sản phẩm
+                  {selectedVariant && selectedVariant.reservedStock > 0
+                    ? ` (${selectedVariant.reservedStock} đang giữ chờ thanh toán)`
+                    : ""}
                 </span>
               )}
             </div>
           </div>
 
-          <div>
-            <div className="text-xs font-bold text-stone-700 mb-2">Chọn phân loại:</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {/* Variant Selector */}
+          <div className="space-y-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-black">Phân loại</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {product.variants.map((v) => {
                 const active = selectedVariant?.id === v.id;
                 return (
                   <button
                     key={v.id}
                     onClick={() => { setSelectedVariant(v); setQty(1); }}
-                    className={`text-left p-3 rounded-xl border transition ${
+                    className={`text-left p-3 border transition-colors ${
                       active
-                        ? "border-[#C12B2B] bg-[#FDF2F2]/70 ring-1 ring-[#C12B2B]"
-                        : "border-[#E5DFD5] hover:border-stone-400 bg-white"
+                        ? "border-black bg-[#FAFAFA]"
+                        : "border-neutral-200 hover:border-neutral-400 bg-white"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-stone-900">{v.summaryLabel}</span>
-                      {active && <Check className="w-4 h-4 text-[#C12B2B]" />}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-black">{v.summaryLabel}</span>
+                      {active && <Check className="w-3.5 h-3.5 text-black shrink-0" />}
                     </div>
-                    <div className="flex items-center justify-between mt-1">
-                      <span className="text-xs font-extrabold text-[#C12B2B]">{formatVnd(v.price)}</span>
-                      <span className="text-[11px] text-stone-500">Còn {v.availableStock}</span>
+                    <div className="flex items-center justify-between mt-1 text-xs">
+                      <span className="font-semibold text-black">{formatVnd(v.price)}</span>
+                      <span className="text-neutral-500">Còn {v.availableStock}</span>
                     </div>
                   </button>
                 );
@@ -214,18 +210,19 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <div className="flex items-center border border-[#E5DFD5] rounded-xl overflow-hidden bg-white">
+          {/* Qty & CTA */}
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex items-center border border-neutral-300 bg-white">
               <button
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
-                className="px-3.5 py-2.5 bg-[#FAF9F6] hover:bg-stone-100 font-bold"
+                className="w-10 h-11 text-sm hover:bg-neutral-100"
               >
                 -
               </button>
-              <span className="px-4 py-2.5 text-sm font-bold">{qty}</span>
+              <span className="w-10 text-center text-sm font-medium">{qty}</span>
               <button
                 onClick={() => setQty((q) => Math.min(selectedVariant?.availableStock || 1, q + 1))}
-                className="px-3.5 py-2.5 bg-[#FAF9F6] hover:bg-stone-100 font-bold"
+                className="w-10 h-11 text-sm hover:bg-neutral-100"
               >
                 +
               </button>
@@ -234,7 +231,7 @@ export default function ProductDetailPage() {
             <button
               disabled={outOfStock}
               onClick={() => selectedVariant && addToCart(selectedVariant.id, qty)}
-              className="flex-1 py-3 px-5 rounded-xl bg-[#1C1917] hover:bg-stone-800 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:bg-stone-300 transition"
+              className="flex-1 h-11 px-5 border border-black bg-white hover:bg-neutral-100 text-black text-xs font-medium uppercase tracking-wide flex items-center justify-center gap-2 disabled:opacity-40"
             >
               <ShoppingBag className="w-4 h-4" /> Thêm vào giỏ
             </button>
@@ -246,100 +243,132 @@ export default function ProductDetailPage() {
                 await addToCart(selectedVariant.id, qty);
                 if (user) router.push("/checkout");
               }}
-              className="py-3 px-5 rounded-xl bg-[#C12B2B] hover:bg-[#9E1F1F] text-white font-bold text-sm disabled:bg-stone-300 transition"
+              className="flex-1 h-11 px-5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:bg-neutral-300"
             >
               Mua ngay
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-            <button
-              onClick={handleToggleWishlist}
-              className={`px-3 py-2 rounded-xl border font-semibold flex items-center gap-1.5 ${
-                wishlisted ? "border-red-300 bg-red-50 text-[#C12B2B]" : "border-[#E5DFD5] text-stone-600 hover:bg-[#F7F5F0]"
-              }`}
-            >
-              <Heart className={`w-4 h-4 ${wishlisted ? "fill-[#C12B2B]" : ""}`} /> Lưu yêu thích
+          {/* Secondary actions */}
+          <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-neutral-200 text-xs text-neutral-600">
+            <button onClick={handleToggleWishlist} className="inline-flex items-center gap-1.5 hover:text-black">
+              <Heart className={`w-4 h-4 ${wishlisted ? "fill-black text-black" : ""}`} />
+              {wishlisted ? "Đã lưu yêu thích" : "Yêu thích"}
             </button>
-            <button
-              onClick={() => toggleCompare(product.id)}
-              className="px-3 py-2 rounded-xl border border-[#E5DFD5] text-stone-600 hover:bg-[#F7F5F0] font-semibold flex items-center gap-1.5"
-            >
+            <button onClick={() => toggleCompare(product.id)} className="inline-flex items-center gap-1.5 hover:text-black">
               <Scale className="w-4 h-4" /> So sánh
             </button>
-            <div className="ml-auto flex items-center gap-1.5 text-stone-500">
-              <Share2 className="w-3.5 h-3.5" />
-              <button onClick={() => handleShare("fb")} className="px-2.5 py-1.5 rounded-lg bg-[#F7F5F0] text-stone-700 font-medium hover:bg-stone-200">
-                Facebook
-              </button>
-              <button onClick={() => handleShare("x")} className="px-2.5 py-1.5 rounded-lg bg-[#F7F5F0] text-stone-700 font-medium hover:bg-stone-200">
-                X
-              </button>
-              <button onClick={() => handleShare("copy")} className="px-2.5 py-1.5 rounded-lg border border-[#E5DFD5] hover:bg-[#F7F5F0]">
-                Copy link
-              </button>
+            <div className="ml-auto flex items-center gap-2">
+              <Share2 className="w-3.5 h-3.5 text-neutral-400" />
+              <button onClick={() => handleShare("fb")} className="hover:text-black">Facebook</button>
+              <span className="text-neutral-300">/</span>
+              <button onClick={() => handleShare("x")} className="hover:text-black">X</button>
+              <span className="text-neutral-300">/</span>
+              <button onClick={() => handleShare("copy")} className="hover:text-black">Sao chép link</button>
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#F7F5F0] border border-[#E5DFD5] text-xs text-stone-700 space-y-1">
-            <div className="font-bold text-stone-900 flex items-center gap-1.5">
-              <PackageCheck className="w-4 h-4 text-emerald-700" /> Cách shop đóng gói thẻ
-            </div>
-            <p>
-              Mỗi lá bài đều bọc sleeve, cho vào toploader 35pt, kẹp giữa hai miếng bìa cứng rồi mới quấn chống sốc để giao tới tay không bị cong hay cấn góc.
-            </p>
+          {/* Packing standard note */}
+          <div className="p-4 bg-[#FAFAFA] border border-neutral-200 text-xs text-neutral-600 space-y-1">
+            <div className="font-semibold text-black">Quy cách đóng gói</div>
+            <p>Thẻ lẻ được bọc sleeve, đặt trong toploader 35pt, cố định bìa cứng hai mặt và bọc chống sốc trước khi giao.</p>
           </div>
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E7E2D8] p-6 space-y-3">
-          <h2 className="font-extrabold text-lg text-stone-900">Thông tin sản phẩm</h2>
-          <p className="text-sm text-stone-700 leading-relaxed whitespace-pre-line">{product.description || product.shortDescription}</p>
+      {/* Description & Specs */}
+      <div className="grid lg:grid-cols-3 gap-8 pt-8 border-t border-neutral-200">
+        <div className="lg:col-span-2 space-y-3">
+          <h2 className="text-base font-semibold uppercase tracking-wide text-black">Mô tả sản phẩm</h2>
+          <p className="text-sm text-neutral-700 leading-relaxed whitespace-pre-line">
+            {product.description || product.shortDescription}
+          </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E7E2D8] p-6">
-          <h2 className="font-extrabold text-lg mb-4 text-stone-900">Chi tiết lá bài</h2>
-          <dl className="divide-y divide-stone-100 text-xs">
-            <div className="py-2 flex justify-between"><dt className="text-stone-500">Loại</dt><dd className="font-semibold">{PRODUCT_TYPE_LABEL[product.productType]}</dd></div>
-            {product.set && <div className="py-2 flex justify-between"><dt className="text-stone-500">Set</dt><dd className="font-semibold">{product.set.name}</dd></div>}
-            {product.cardMetadata?.cardNumber && <div className="py-2 flex justify-between"><dt className="text-stone-500">Số thứ tự</dt><dd className="font-semibold">#{product.cardMetadata.cardNumber}</dd></div>}
-            {product.cardMetadata?.rarity && <div className="py-2 flex justify-between"><dt className="text-stone-500">Độ hiếm</dt><dd className="font-semibold text-[#9A6700]">{product.cardMetadata.rarity}</dd></div>}
-            {product.cardMetadata?.pokemonType && <div className="py-2 flex justify-between"><dt className="text-stone-500">Hệ</dt><dd className="font-semibold">{product.cardMetadata.pokemonType}</dd></div>}
-            {product.cardMetadata?.hp && <div className="py-2 flex justify-between"><dt className="text-stone-500">HP</dt><dd className="font-semibold">{product.cardMetadata.hp}</dd></div>}
-            {product.cardMetadata?.artist && <div className="py-2 flex justify-between"><dt className="text-stone-500">Họa sĩ</dt><dd className="font-semibold">{product.cardMetadata.artist}</dd></div>}
-            {product.packCount && <div className="py-2 flex justify-between"><dt className="text-stone-500">Số pack trong hộp</dt><dd className="font-semibold">{product.packCount} pack</dd></div>}
+        <div className="space-y-3">
+          <h2 className="text-base font-semibold uppercase tracking-wide text-black">Thông số</h2>
+          <dl className="divide-y divide-neutral-200 border-t border-b border-neutral-200 text-xs">
+            <div className="py-2.5 flex justify-between gap-4">
+              <dt className="text-neutral-500">Danh mục</dt>
+              <dd className="font-medium text-black">{PRODUCT_TYPE_LABEL[product.productType]}</dd>
+            </div>
+            {product.set && (
+              <div className="py-2.5 flex justify-between gap-4">
+                <dt className="text-neutral-500">Bộ mở rộng</dt>
+                <dd className="font-medium text-black">{product.set.name}</dd>
+              </div>
+            )}
+            {product.cardMetadata?.cardNumber && (
+              <div className="py-2.5 flex justify-between gap-4">
+                <dt className="text-neutral-500">Số thẻ</dt>
+                <dd className="font-medium text-black">#{product.cardMetadata.cardNumber}</dd>
+              </div>
+            )}
+            {product.cardMetadata?.rarity && (
+              <div className="py-2.5 flex justify-between gap-4">
+                <dt className="text-neutral-500">Độ hiếm</dt>
+                <dd className="font-medium text-black">{product.cardMetadata.rarity}</dd>
+              </div>
+            )}
+            {product.cardMetadata?.pokemonType && (
+              <div className="py-2.5 flex justify-between gap-4">
+                <dt className="text-neutral-500">Hệ</dt>
+                <dd className="font-medium text-black">{product.cardMetadata.pokemonType}</dd>
+              </div>
+            )}
+            {product.cardMetadata?.hp && (
+              <div className="py-2.5 flex justify-between gap-4">
+                <dt className="text-neutral-500">HP</dt>
+                <dd className="font-medium text-black">{product.cardMetadata.hp}</dd>
+              </div>
+            )}
+            {product.cardMetadata?.artist && (
+              <div className="py-2.5 flex justify-between gap-4">
+                <dt className="text-neutral-500">Họa sĩ</dt>
+                <dd className="font-medium text-black">{product.cardMetadata.artist}</dd>
+              </div>
+            )}
+            {product.packCount && (
+              <div className="py-2.5 flex justify-between gap-4">
+                <dt className="text-neutral-500">Số gói</dt>
+                <dd className="font-medium text-black">{product.packCount} pack</dd>
+              </div>
+            )}
           </dl>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#E7E2D8] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h2 className="font-extrabold text-lg text-stone-900">Đánh giá từ người đã mua ({reviews.length})</h2>
-          <span className="text-xs text-[#9A6700] bg-[#FEF9EC] border border-[#F3DFA2] px-3 py-1 rounded-full font-semibold">
-            Đánh giá kèm ảnh/video được tặng tới 900 Xu
+      {/* Reviews */}
+      <div className="pt-8 border-t border-neutral-200 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold uppercase tracking-wide text-black">
+            Đánh giá sản phẩm ({reviews.length})
+          </h2>
+          <span className="text-xs text-neutral-500">
+            Đánh giá đơn đã mua kèm hình ảnh hoặc video nhận tối đa 900 điểm
           </span>
         </div>
+
         {reviews.length === 0 ? (
-          <p className="text-sm text-stone-500">Chưa có đánh giá nào cho sản phẩm này.</p>
+          <p className="text-sm text-neutral-500 py-4">Chưa có đánh giá nào.</p>
         ) : (
-          <div className="space-y-4">
+          <div className="divide-y divide-neutral-200 border-t border-neutral-200">
             {reviews.map((r) => (
-              <div key={r.id} className="border-t border-stone-100 pt-4">
-                <div className="flex items-center justify-between">
-                  <div className="font-bold text-sm text-stone-900">{r.userName}</div>
-                  <div className="text-xs text-stone-400">{formatDateTime(r.createdAt)}</div>
+              <div key={r.id} className="py-4 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-black">{r.userName}</span>
+                  <span className="text-neutral-400">{formatDateTime(r.createdAt)}</span>
                 </div>
-                <div className="flex items-center gap-0.5 my-1">
+                <div className="flex items-center gap-0.5">
                   {Array.from({ length: r.rating }).map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <Star key={i} className="w-3.5 h-3.5 fill-black text-black" />
                   ))}
                 </div>
-                <p className="text-sm text-stone-700">{r.content}</p>
+                <p className="text-sm text-neutral-700">{r.content}</p>
                 {r.imageUrls?.length > 0 && (
-                  <div className="flex gap-2 mt-2">
+                  <div className="flex gap-2 pt-1">
                     {r.imageUrls.map((url, idx) => (
-                      <img key={idx} src={url} alt="review" className="w-16 h-16 object-cover rounded-lg border" />
+                      <img key={idx} src={url} alt="review" className="w-16 h-16 object-cover border border-neutral-200" />
                     ))}
                   </div>
                 )}

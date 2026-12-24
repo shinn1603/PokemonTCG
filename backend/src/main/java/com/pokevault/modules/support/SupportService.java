@@ -139,7 +139,7 @@ public class SupportService {
         // 1. Chính sách đóng gói / chống hàng giả
         if (msg.contains("thật") || msg.contains("giả") || msg.contains("chính hãng") || msg.contains("đóng gói") || msg.contains("cong")) {
             return new ChatbotResponse(
-                    "Toàn bộ thẻ ở shop đều là hàng chính hãng (Anh/Nhật), kiểm tra kỹ trước khi đăng bán. Khi gửi hàng, mỗi thẻ lẻ đều được bọc sleeve, kẹp toploader, ép hai mặt bìa cứng rồi mới quấn chống sốc để thẻ không bị cong góc. Với thẻ PSA/BGS/CGC, bạn có thể bấm thẳng vào mã Cert trên trang sản phẩm để check trên web hãng.",
+                    "Toàn bộ sản phẩm đều là hàng chính hãng (Anh/Nhật). Thẻ lẻ được đóng gói gồm sleeve, toploader 35pt, bìa cứng hai mặt và chống sốc. Thẻ PSA/BGS/CGC có liên kết tra cứu mã chứng nhận trực tiếp trên trang chi tiết.",
                     List.of(),
                     false
             );
@@ -151,7 +151,7 @@ public class SupportService {
                     .searchProducts(null, ProductType.GRADED, null, null, null, null, null, null, null, null, null, true, "best_selling", 0, 3)
                     .items();
             return new ChatbotResponse(
-                    "Mình giải thích nhanh các mức độ mới của thẻ tại shop:\n- NM (Near Mint): Thẻ gần như mới, mặt trước đẹp, viền hầu như không tróc trắng.\n- LP (Lightly Played): Có vài chấm trắng nhỏ ở mép sau hoặc xước dăm rất nhẹ.\n- MP/HP: Đã qua sử dụng rõ hơn, giá mềm hơn cho bạn mua về lắp deck đánh.\n- Graded (PSA/BGS/CGC): Thẻ đã chấm điểm và đóng hộp kín, có mã Cert tra cứu.",
+                    "Phân loại tình trạng thẻ tại PokéVault:\n- NM (Near Mint): Thẻ gần như mới, bề mặt và viền hầu như không trầy xước.\n- LP (Lightly Played): Có vết xước nhỏ hoặc trắng mép nhẹ.\n- MP/HP: Đã qua sử dụng rõ, phù hợp cho bộ bài thi đấu.\n- Graded (PSA/BGS/CGC): Đã chấm điểm, niêm phong và có mã chứng nhận tra cứu.",
                     graded,
                     false
             );
@@ -160,7 +160,7 @@ public class SupportService {
         // 3. Chính sách đổi trả / COD / hoàn tiền
         if (msg.contains("đổi trả") || msg.contains("hoàn tiền") || msg.contains("cod") || msg.contains("ship") || msg.contains("vận chuyển")) {
             return new ChatbotResponse(
-                    "Thông tin giao hàng & đổi trả của shop:\n- Đổi trả trong 7 ngày nếu thẻ bị lỗi, giao sai hoặc móp khi vận chuyển (nhớ quay video lúc khui hộp giúp shop nhé).\n- Ship COD áp dụng cho đơn hàng có sẵn dưới 3 triệu. Đơn trên 3 triệu hoặc hàng Pre-order chuyển khoản VietQR để shop giữ hàng 15 phút.\n- Nội thành TP.HCM và Hà Nội có giao hỏa tốc 2-4 giờ.",
+                    "Chính sách vận chuyển và đổi trả:\n- Hỗ trợ đổi trả trong 7 ngày với đơn có video mở hộp nếu giao sai hoặc hư hại.\n- COD áp dụng cho đơn hàng có sẵn từ 3.000.000₫ trở xuống. Đơn trên 3.000.000₫ hoặc hàng đặt trước thanh toán qua VietQR (giữ hàng 15 phút).\n- Nội thành TP.HCM và Hà Nội hỗ trợ giao hỏa tốc 2–4 giờ.",
                     List.of(),
                     false
             );
@@ -169,7 +169,7 @@ public class SupportService {
         // 4. Cần gặp nhân viên
         if (msg.contains("nhân viên") || msg.contains("cskh") || msg.contains("khiếu nại") || msg.contains("lỗi đơn")) {
             return new ChatbotResponse(
-                    "Bạn bấm sang tab \"Nhắn với shop\" ngay bên cạnh để trao đổi trực tiếp với nhân viên nhé, bên mình sẽ kiểm tra và hỗ trợ liền.",
+                    "Vui lòng chuyển sang mục \"Nhân viên\" để trao đổi trực tiếp với bộ phận hỗ trợ.",
                     List.of(),
                     true
             );
@@ -191,8 +191,8 @@ public class SupportService {
                     .searchProducts(null, detectedType, null, null, null, null, null, null, budget, null, null, true, "best_selling", 0, 4)
                     .items();
             String reply = items.isEmpty()
-                    ? "Hiện shop chưa có mẫu nào đúng tầm giá này. Bạn thử tăng ngân sách thêm chút hoặc nhắn trực tiếp cho shop để tìm giúp nhé."
-                    : "Shop đang có sẵn mấy mẫu này khớp với nhu cầu của bạn, xem thử nha:";
+                    ? "Hiện chưa có sản phẩm phù hợp tầm giá này. Vui lòng thử mức giá khác hoặc liên hệ nhân viên."
+                    : "Các sản phẩm phù hợp với yêu cầu:";
             return new ChatbotResponse(reply, items, false);
         }
 
@@ -205,7 +205,7 @@ public class SupportService {
 
         if (!found.isEmpty()) {
             return new ChatbotResponse(
-                    "Mình tìm thấy " + found.size() + " sản phẩm liên quan tới \"" + searchWord + "\" đang có sẵn:",
+                    "Tìm thấy " + found.size() + " sản phẩm liên quan đến \"" + searchWord + "\":",
                     found,
                     false
             );
@@ -216,7 +216,7 @@ public class SupportService {
                 .searchProducts(null, null, null, null, null, null, null, null, null, null, true, true, "best_selling", 0, 3)
                 .items();
         return new ChatbotResponse(
-                "Chào bạn! Bạn cần tìm thẻ nào cứ gõ tên Pokémon (như Charizard, Pikachu, Umbreon), gõ tầm tiền (như \"hộp dưới 2 triệu\") hoặc hỏi về tình trạng thẻ NM/LP, phí ship và đổi trả nhé.\nVài mẫu đang được tìm nhiều ở shop:",
+                "Vui lòng nhập tên Pokémon (Charizard, Pikachu, Umbreon...), mức giá (hộp dưới 2 triệu) hoặc hỏi về tình trạng thẻ NM/LP, vận chuyển và đổi trả.\nSản phẩm nổi bật hiện có:",
                 featured,
                 false
         );

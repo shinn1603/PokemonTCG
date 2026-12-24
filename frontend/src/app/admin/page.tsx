@@ -2,17 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import {
-  LayoutDashboard,
-  Package,
-  Layers,
-  Ticket,
-  RefreshCw,
-  Headphones,
-  DownloadCloud,
-  AlertTriangle,
-  Send
-} from "lucide-react";
+import { Send } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
 import { OrderRecord, ProductDetail, Voucher } from "@/lib/types";
@@ -101,7 +91,7 @@ export default function AdminPage() {
     bubbleWrapped: true,
     tamperSealApplied: true,
     packingProofUrl: "https://example.com/packing-photo.jpg",
-    note: "Đã bọc đủ sleeve, toploader và chống sốc"
+    note: "Đóng gói đủ sleeve, toploader, bìa cứng và chống sốc"
   });
 
   const [shipOrder, setShipOrder] = useState<OrderRecord | null>(null);
@@ -206,7 +196,7 @@ export default function AdminPage() {
           stock: 5
         })
       });
-      toast(`Đã thêm thẻ ${c.name} vào kho.`);
+      toast(`Đã nhập sản phẩm ${c.name}.`);
       loadData();
     } catch (e: unknown) {
       toast((e as Error).message, "error");
@@ -267,95 +257,93 @@ export default function AdminPage() {
 
   if (!user || !isStaff) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-3">
-        <h1 className="text-xl font-black text-stone-900">Trang quản lý cửa hàng</h1>
-        <p className="text-sm text-stone-500">Vui lòng đăng nhập bằng tài khoản quản lý, kho hoặc CSKH.</p>
-        <Link href="/login" className="inline-block px-5 py-2.5 rounded-xl bg-[#C12B2B] text-white text-sm font-bold">Đi tới đăng nhập</Link>
+      <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
+        <h1 className="text-xl font-semibold text-black">Quản trị hệ thống</h1>
+        <p className="text-sm text-neutral-500">Vui lòng đăng nhập bằng tài khoản quản trị, kho hoặc CSKH.</p>
+        <Link href="/login" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
+          Đăng nhập
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="max-w-[1280px] mx-auto px-4 py-8 space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-neutral-200 pb-5">
         <div>
-          <span className="text-xs font-bold uppercase text-[#C12B2B]">{user.role}</span>
-          <h1 className="text-2xl font-black text-stone-900">Quản lý cửa hàng PokéVault</h1>
+          <div className="text-[11px] uppercase tracking-wider text-neutral-500">{user.role}</div>
+          <h1 className="text-2xl font-semibold text-black mt-0.5">Quản trị cửa hàng</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {[
-            { id: "dashboard", label: "Tổng quan", icon: LayoutDashboard, show: user.role === "ADMIN" },
-            { id: "orders", label: `Đơn hàng (${orders.length})`, icon: Package, show: user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE" },
-            { id: "catalog", label: "Kho thẻ & Nhập API", icon: Layers, show: user.role === "ADMIN" },
-            { id: "vouchers", label: "Mã giảm giá", icon: Ticket, show: user.role === "ADMIN" },
-            { id: "returns", label: `Đổi trả (${returns.length})`, icon: RefreshCw, show: user.role === "ADMIN" || user.role === "STAFF_CSKH" },
-            { id: "support", label: `Tin nhắn khách (${rooms.length})`, icon: Headphones, show: user.role === "ADMIN" || user.role === "STAFF_CSKH" }
-          ].filter((t) => t.show).map((t) => {
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setTab(t.id as typeof tab)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border ${
-                  tab === t.id ? "bg-[#1C1917] text-white border-[#1C1917]" : "bg-white text-stone-700 border-[#E5DFD5]"
-                }`}
-              >
-                <Icon className="w-4 h-4" /> {t.label}
-              </button>
-            );
-          })}
+            { id: "dashboard", label: "Tổng quan", show: user.role === "ADMIN" },
+            { id: "orders", label: `Đơn hàng (${orders.length})`, show: user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE" },
+            { id: "catalog", label: "Kho hàng & API", show: user.role === "ADMIN" },
+            { id: "vouchers", label: "Mã giảm giá", show: user.role === "ADMIN" },
+            { id: "returns", label: `Đổi trả (${returns.length})`, show: user.role === "ADMIN" || user.role === "STAFF_CSKH" },
+            { id: "support", label: `Tin nhắn (${rooms.length})`, show: user.role === "ADMIN" || user.role === "STAFF_CSKH" }
+          ].filter((t) => t.show).map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id as typeof tab)}
+              className={`px-3.5 py-2 text-xs font-medium border transition-colors ${
+                tab === t.id ? "bg-black text-white border-black" : "bg-white text-neutral-700 border-neutral-200 hover:border-black"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       </div>
 
+      {/* Dashboard */}
       {tab === "dashboard" && stats && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-2xl border border-[#E7E2D8] p-5">
-              <div className="text-xs text-stone-500">Tổng doanh thu</div>
-              <div className="text-2xl font-black text-[#C12B2B] mt-1">{formatVnd(stats.totalRevenue)}</div>
+            <div className="border border-neutral-200 p-5 bg-white">
+              <div className="text-xs text-neutral-500">Tổng doanh thu</div>
+              <div className="text-2xl font-bold text-black mt-1">{formatVnd(stats.totalRevenue)}</div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E7E2D8] p-5">
-              <div className="text-xs text-stone-500">Tổng số đơn</div>
-              <div className="text-2xl font-black text-stone-900 mt-1">{stats.totalOrders}</div>
+            <div className="border border-neutral-200 p-5 bg-white">
+              <div className="text-xs text-neutral-500">Tổng số đơn</div>
+              <div className="text-2xl font-bold text-black mt-1">{stats.totalOrders}</div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E7E2D8] p-5">
-              <div className="text-xs text-stone-500">Trung bình / đơn</div>
-              <div className="text-2xl font-black text-emerald-700 mt-1">{formatVnd(stats.averageOrderValue)}</div>
+            <div className="border border-neutral-200 p-5 bg-white">
+              <div className="text-xs text-neutral-500">Giá trị đơn trung bình</div>
+              <div className="text-2xl font-bold text-black mt-1">{formatVnd(stats.averageOrderValue)}</div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E7E2D8] p-5">
-              <div className="text-xs text-stone-500">Tỷ lệ hủy / hoàn</div>
-              <div className="text-2xl font-black text-stone-800 mt-1">{stats.cancellationRatePercent}%</div>
+            <div className="border border-neutral-200 p-5 bg-white">
+              <div className="text-xs text-neutral-500">Tỷ lệ hủy / hoàn</div>
+              <div className="text-2xl font-bold text-black mt-1">{stats.cancellationRatePercent}%</div>
             </div>
           </div>
 
           <div className="grid lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-2xl border border-[#E7E2D8] p-5">
-              <h3 className="font-extrabold text-sm mb-3 flex items-center gap-1.5 text-[#9A6700]">
-                <AlertTriangle className="w-4 h-4" /> Sản phẩm sắp hết hàng (≤ 3 cái)
-              </h3>
-              <div className="space-y-2 text-xs">
+            <div className="border border-neutral-200 p-5 bg-white">
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-black mb-4">Cảnh báo tồn kho thấp (≤ 3)</h3>
+              <div className="divide-y divide-neutral-200 text-xs">
                 {stats.lowStockAlerts.map((item) => (
-                  <div key={item.variantId} className="flex justify-between items-center p-2.5 rounded-xl bg-[#FEF9EC] border border-[#F3DFA2]">
+                  <div key={item.variantId} className="py-2.5 flex justify-between items-center gap-3">
                     <div>
-                      <div className="font-bold text-stone-900">{item.productName}</div>
-                      <div className="text-stone-500">{item.sku} • {item.variantSummary}</div>
+                      <div className="font-medium text-black">{item.productName}</div>
+                      <div className="text-neutral-500">{item.sku} · {item.variantSummary}</div>
                     </div>
-                    <div className="text-right">
-                      <span className="font-black text-[#C12B2B]">Còn {item.availableStock}</span>
-                      {item.reservedStock > 0 && <div className="text-[10px] text-amber-800">Đang giữ: {item.reservedStock}</div>}
+                    <div className="text-right shrink-0">
+                      <span className="font-semibold text-black">Còn {item.availableStock}</span>
+                      {item.reservedStock > 0 && <div className="text-[10px] text-neutral-500">Đang giữ: {item.reservedStock}</div>}
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E7E2D8] p-5">
-              <h3 className="font-extrabold text-sm mb-3 text-stone-900">Bán chạy nhất</h3>
-              <div className="space-y-2 text-xs">
+            <div className="border border-neutral-200 p-5 bg-white">
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-black mb-4">Sản phẩm bán chạy</h3>
+              <div className="divide-y divide-neutral-200 text-xs">
                 {stats.topSellingProducts.map((p) => (
-                  <div key={p.id} className="flex justify-between p-2.5 rounded-xl bg-[#FAF9F6]">
-                    <span className="font-bold text-stone-800">{p.name}</span>
-                    <span className="text-[#C12B2B] font-extrabold">Đã bán {p.soldCount}</span>
+                  <div key={p.id} className="py-2.5 flex justify-between gap-3">
+                    <span className="font-medium text-black">{p.name}</span>
+                    <span className="text-neutral-600 shrink-0">Đã bán {p.soldCount}</span>
                   </div>
                 ))}
               </div>
@@ -364,43 +352,44 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Orders */}
       {tab === "orders" && (
         <div className="space-y-3">
           {orders.map((o) => {
-            const st = ORDER_STATUS_META[o.status] || { label: o.status, color: "bg-stone-100" };
+            const st = ORDER_STATUS_META[o.status] || { label: o.status, color: "bg-neutral-100 text-neutral-700 border-neutral-200" };
             return (
-              <div key={o.id} className="bg-white rounded-2xl border border-[#E7E2D8] p-5 text-xs space-y-3">
+              <div key={o.id} className="bg-white border border-neutral-200 p-5 text-xs space-y-3">
                 <div className="flex flex-wrap justify-between items-center gap-2">
                   <div>
-                    <span className="font-black text-sm text-stone-900">#{o.orderCode}</span>
-                    <span className="ml-2 text-stone-500">{o.receiverName} ({o.receiverPhone}) • {o.shippingProvince}</span>
+                    <span className="font-semibold text-sm text-black">#{o.orderCode}</span>
+                    <span className="ml-2 text-neutral-500">{o.receiverName} ({o.receiverPhone}) · {o.shippingProvince}</span>
                   </div>
-                  <span className={`px-2.5 py-1 rounded-full font-bold border ${st.color}`}>{st.label}</span>
+                  <span className={`px-2.5 py-0.5 text-[11px] font-medium border ${st.color}`}>{st.label}</span>
                 </div>
-                <div className="text-stone-600">
+                <div className="text-neutral-600">
                   {o.items.map((i) => `${i.productName} (${i.sku} ×${i.quantity})`).join(" | ")}
                 </div>
-                <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-stone-100">
-                  <div>Tổng: <strong className="text-[#C12B2B] text-sm">{formatVnd(o.grandTotal)}</strong> • {o.paymentMethod} ({o.paymentStatus})</div>
+                <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-neutral-200">
+                  <div>Tổng: <strong className="text-black text-sm">{formatVnd(o.grandTotal)}</strong> · {o.paymentMethod} ({o.paymentStatus})</div>
                   <div className="flex flex-wrap gap-2">
                     {o.status === "PENDING_CONFIRM" && (
-                      <button onClick={() => orderAction(`/api/v1/admin/orders/${o.id}/confirm`)} className="px-3 py-1.5 rounded-lg bg-[#1C1917] text-white font-bold">
+                      <button onClick={() => orderAction(`/api/v1/admin/orders/${o.id}/confirm`)} className="px-3 py-1.5 bg-black text-white font-medium">
                         Xác nhận đơn
                       </button>
                     )}
                     {o.status === "CONFIRMED" && (
-                      <button onClick={() => setPackOrder(o)} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold">
+                      <button onClick={() => setPackOrder(o)} className="px-3 py-1.5 border border-black bg-white hover:bg-neutral-100 text-black font-medium">
                         Kiểm đóng gói
                       </button>
                     )}
                     {o.status === "PACKING" && (
-                      <button onClick={() => setShipOrder(o)} className="px-3 py-1.5 rounded-lg bg-[#C12B2B] text-white font-bold">
-                        Gửi giao hàng
+                      <button onClick={() => setShipOrder(o)} className="px-3 py-1.5 bg-black text-white font-medium">
+                        Bàn giao vận chuyển
                       </button>
                     )}
                     {o.status === "SHIPPING" && (
-                      <button onClick={() => orderAction(`/api/v1/admin/orders/${o.id}/deliver`)} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold">
-                        Đã giao xong
+                      <button onClick={() => orderAction(`/api/v1/admin/orders/${o.id}/deliver`)} className="px-3 py-1.5 bg-black text-white font-medium">
+                        Đánh dấu đã giao
                       </button>
                     )}
                   </div>
@@ -411,33 +400,34 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Catalog & TCG API */}
       {tab === "catalog" && (
         <div className="space-y-6">
-          <div className="bg-[#1C1917] text-white rounded-2xl p-6 space-y-3">
-            <h3 className="font-extrabold text-base flex items-center gap-2 text-amber-300">
-              <DownloadCloud className="w-5 h-5" /> Nhập nhanh thẻ từ Pokémon TCG API
+          <div className="bg-[#FAFAFA] border border-neutral-200 p-6 space-y-4">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-black">
+              Nhập thẻ từ Pokémon TCG API
             </h3>
             <div className="flex gap-2">
               <input
                 value={apiQuery}
                 onChange={(e) => setApiQuery(e.target.value)}
-                placeholder="Gõ tên Pokémon (VD: Gengar, Rayquaza, Umbreon)..."
-                className="flex-1 px-3.5 py-2.5 rounded-xl text-stone-900 text-sm"
+                placeholder="Nhập tên Pokémon (VD: Gengar, Rayquaza, Umbreon)..."
+                className="flex-1 px-3 py-2 border border-neutral-300 bg-white focus:border-black focus:outline-none text-sm"
               />
-              <button onClick={searchTcgApi} disabled={searchingApi} className="px-5 py-2.5 rounded-xl bg-amber-400 text-stone-950 font-bold text-sm">
-                {searchingApi ? "Đang tìm..." : "Tìm thẻ"}
+              <button onClick={searchTcgApi} disabled={searchingApi} className="px-5 py-2 bg-black text-white text-xs font-medium uppercase">
+                {searchingApi ? "Đang tìm..." : "Tìm kiếm"}
               </button>
             </div>
             {apiResults.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
                 {apiResults.slice(0, 8).map((c) => (
-                  <div key={c.externalId} className="bg-white text-stone-900 rounded-xl p-3 text-xs flex flex-col">
+                  <div key={c.externalId} className="bg-white border border-neutral-200 p-3 text-xs flex flex-col">
                     <img src={c.imageUrl} alt={c.name} className="h-36 object-contain mb-2" />
-                    <div className="font-bold line-clamp-1">{c.name}</div>
-                    <div className="text-stone-500 text-[11px]">{c.setName} #{c.cardNumber}</div>
-                    <div className="text-[#C12B2B] font-bold mt-1">{formatVnd(c.suggestedVndPrice)}</div>
-                    <button onClick={() => importCard(c)} className="mt-2 py-1.5 rounded-lg bg-[#1C1917] hover:bg-[#C12B2B] text-white font-bold">
-                      + Thêm vào kho
+                    <div className="font-medium text-black line-clamp-1">{c.name}</div>
+                    <div className="text-neutral-500 text-[11px]">{c.setName} #{c.cardNumber}</div>
+                    <div className="text-black font-bold mt-1">{formatVnd(c.suggestedVndPrice)}</div>
+                    <button onClick={() => importCard(c)} className="mt-2 py-1.5 bg-black hover:bg-neutral-800 text-white font-medium">
+                      Thêm vào kho
                     </button>
                   </div>
                 ))}
@@ -445,25 +435,25 @@ export default function AdminPage() {
             )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-[#E7E2D8] p-5 overflow-x-auto">
-            <h3 className="font-extrabold text-sm mb-3 text-stone-900">Kho hàng hiện có ({products.length})</h3>
+          <div className="border border-neutral-200 p-5 overflow-x-auto bg-white">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-black mb-4">Danh sách sản phẩm ({products.length})</h3>
             <table className="w-full text-xs text-left">
               <thead>
-                <tr className="border-b text-stone-500">
-                  <th className="py-2">Sản phẩm</th>
-                  <th className="py-2">Loại</th>
-                  <th className="py-2">Mã SKU / Giá / Tồn</th>
+                <tr className="border-b border-neutral-200 text-neutral-500">
+                  <th className="py-2 pr-4 font-medium">Sản phẩm</th>
+                  <th className="py-2 pr-4 font-medium">Danh mục</th>
+                  <th className="py-2 font-medium">SKU / Giá / Tồn kho</th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-neutral-200">
                 {products.map((p) => (
                   <tr key={p.id}>
-                    <td className="py-2.5 pr-4 font-bold text-stone-900">{p.name}</td>
-                    <td className="py-2.5 pr-4">{p.productType}</td>
-                    <td className="py-2.5">
+                    <td className="py-3 pr-4 font-medium text-black">{p.name}</td>
+                    <td className="py-3 pr-4 text-neutral-600">{p.productType}</td>
+                    <td className="py-3">
                       {p.variants.map((v) => (
-                        <div key={v.id} className="inline-block mr-2 mb-1 px-2 py-1 rounded bg-[#FAF9F6] border border-[#E5DFD5] text-[11px]">
-                          <strong>{v.sku}</strong>: {formatVnd(v.price)} (Còn {v.availableStock})
+                        <div key={v.id} className="inline-block mr-2 mb-1 px-2 py-1 bg-[#FAFAFA] border border-neutral-200 text-[11px]">
+                          <strong className="text-black">{v.sku}</strong>: {formatVnd(v.price)} (Còn {v.availableStock})
                         </div>
                       ))}
                     </td>
@@ -475,32 +465,33 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Vouchers */}
       {tab === "vouchers" && (
-        <div className="grid md:grid-cols-3 gap-6">
-          <form onSubmit={createVoucher} className="bg-white rounded-2xl border border-[#E7E2D8] p-5 space-y-3 text-xs">
-            <h3 className="font-extrabold text-sm text-stone-900">Tạo mã giảm giá</h3>
-            <input required placeholder="Mã (VD: TCG200K)" value={vForm.code} onChange={(e) => setVForm({ ...vForm, code: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]" />
-            <input required placeholder="Tên chương trình" value={vForm.title} onChange={(e) => setVForm({ ...vForm, title: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]" />
-            <select value={vForm.voucherType} onChange={(e) => setVForm({ ...vForm, voucherType: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]">
+        <div className="grid md:grid-cols-3 gap-6 items-start">
+          <form onSubmit={createVoucher} className="bg-[#FAFAFA] border border-neutral-200 p-5 space-y-3 text-xs">
+            <h3 className="font-semibold text-sm text-black uppercase tracking-wide">Tạo mã giảm giá</h3>
+            <input required placeholder="Mã (VD: TCG200K)" value={vForm.code} onChange={(e) => setVForm({ ...vForm, code: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
+            <input required placeholder="Tên chương trình" value={vForm.title} onChange={(e) => setVForm({ ...vForm, title: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
+            <select value={vForm.voucherType} onChange={(e) => setVForm({ ...vForm, voucherType: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
               <option value="FIXED_AMOUNT">Giảm trực tiếp (VNĐ)</option>
               <option value="PERCENTAGE">Giảm theo %</option>
               <option value="FREE_SHIPPING">Giảm phí vận chuyển</option>
             </select>
-            <input type="number" required placeholder="Mức giảm" value={vForm.discountValue} onChange={(e) => setVForm({ ...vForm, discountValue: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]" />
-            <input type="number" required placeholder="Đơn tối thiểu" value={vForm.minOrderAmount} onChange={(e) => setVForm({ ...vForm, minOrderAmount: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]" />
-            <input type="number" required placeholder="Số lượt dùng" value={vForm.usageLimit} onChange={(e) => setVForm({ ...vForm, usageLimit: Number(e.target.value) })} className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5] bg-[#FAF9F6]" />
-            <button className="w-full py-2.5 rounded-xl bg-[#C12B2B] text-white font-bold">Tạo mã</button>
+            <input type="number" required placeholder="Mức giảm" value={vForm.discountValue} onChange={(e) => setVForm({ ...vForm, discountValue: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
+            <input type="number" required placeholder="Đơn tối thiểu" value={vForm.minOrderAmount} onChange={(e) => setVForm({ ...vForm, minOrderAmount: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
+            <input type="number" required placeholder="Giới hạn lượt dùng" value={vForm.usageLimit} onChange={(e) => setVForm({ ...vForm, usageLimit: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
+            <button className="w-full py-2.5 bg-black hover:bg-neutral-800 text-white font-medium uppercase">Tạo mã</button>
           </form>
 
-          <div className="md:col-span-2 space-y-2.5">
+          <div className="md:col-span-2 divide-y divide-neutral-200 border border-neutral-200 bg-white">
             {vouchers.map((v) => (
-              <div key={v.id} className="bg-white rounded-2xl border border-[#E7E2D8] p-4 flex justify-between items-center text-xs">
+              <div key={v.id} className="p-4 flex justify-between items-center text-xs">
                 <div>
-                  <div className="font-black text-sm text-stone-900">{v.code} — {v.title}</div>
-                  <div className="text-stone-500">Đã dùng: {v.usedCount}/{v.usageLimit} • Đơn từ: {formatVnd(v.minOrderAmount)}</div>
+                  <div className="font-semibold text-sm text-black">{v.code} — {v.title}</div>
+                  <div className="text-neutral-500 mt-0.5">Đã dùng: {v.usedCount}/{v.usageLimit} · Đơn tối thiểu: {formatVnd(v.minOrderAmount)}</div>
                 </div>
-                <span className={`px-2.5 py-1 rounded-full font-bold ${v.active ? "bg-emerald-50 text-emerald-700" : "bg-stone-200 text-stone-600"}`}>
-                  {v.active ? "Đang chạy" : "Tạm tắt"}
+                <span className={`px-2.5 py-0.5 border text-[11px] font-medium ${v.active ? "border-black text-black bg-white" : "border-neutral-200 text-neutral-400 bg-neutral-50"}`}>
+                  {v.active ? "Đang hoạt động" : "Tạm ngưng"}
                 </span>
               </div>
             ))}
@@ -508,27 +499,28 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Returns */}
       {tab === "returns" && (
         <div className="space-y-3">
           {returns.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-[#E7E2D8] p-8 text-center text-sm text-stone-500">Chưa có yêu cầu đổi trả nào.</div>
+            <div className="border border-neutral-200 p-8 text-center text-sm text-neutral-500">Chưa có yêu cầu đổi trả.</div>
           ) : (
             returns.map((r) => (
-              <div key={r.id} className="bg-white rounded-2xl border border-[#E7E2D8] p-5 text-xs space-y-2">
+              <div key={r.id} className="bg-white border border-neutral-200 p-5 text-xs space-y-2">
                 <div className="flex justify-between">
-                  <span className="font-bold text-sm text-stone-900">Đơn #{r.orderCode} ({r.customerEmail}) • {r.reasonCode}</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold">{r.status}</span>
+                  <span className="font-semibold text-sm text-black">Đơn #{r.orderCode} ({r.customerEmail}) · {r.reasonCode}</span>
+                  <span className="px-2 py-0.5 border border-neutral-300 bg-[#FAFAFA] text-black">{r.status}</span>
                 </div>
-                <p>{r.description}</p>
-                <div>Hoàn: <strong>{formatVnd(r.refundAmount)}</strong> qua <strong>{r.refundMethod}</strong></div>
+                <p className="text-neutral-600">{r.description}</p>
+                <div>Hoàn: <strong className="text-black">{formatVnd(r.refundAmount)}</strong> ({r.refundMethod})</div>
                 {(r.status === "PENDING" || r.status === "APPROVED") && (
                   <div className="flex gap-2 pt-2">
                     {r.status === "PENDING" && (
-                      <button onClick={() => processReturn(r.id, "APPROVE")} className="px-3 py-1.5 rounded-lg bg-[#1C1917] text-white font-bold">Duyệt</button>
+                      <button onClick={() => processReturn(r.id, "APPROVE")} className="px-3 py-1.5 border border-black text-black font-medium">Duyệt</button>
                     )}
-                    <button onClick={() => processReturn(r.id, "REFUND")} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold">Hoàn tiền &amp; Nhập lại kho</button>
+                    <button onClick={() => processReturn(r.id, "REFUND")} className="px-3 py-1.5 bg-black text-white font-medium">Hoàn tiền &amp; Nhập kho</button>
                     {r.status === "PENDING" && (
-                      <button onClick={() => processReturn(r.id, "REJECT")} className="px-3 py-1.5 rounded-lg bg-[#C12B2B] text-white font-bold">Từ chối</button>
+                      <button onClick={() => processReturn(r.id, "REJECT")} className="px-3 py-1.5 border border-red-300 text-red-700 font-medium">Từ chối</button>
                     )}
                   </div>
                 )}
@@ -538,92 +530,96 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Support Chat */}
       {tab === "support" && (
-        <div className="grid md:grid-cols-3 gap-4 bg-white rounded-2xl border border-[#E7E2D8] overflow-hidden h-[480px]">
-          <div className="border-r border-[#E7E2D8] overflow-y-auto">
+        <div className="grid md:grid-cols-3 bg-white border border-neutral-200 h-[480px]">
+          <div className="border-r border-neutral-200 overflow-y-auto">
             {rooms.length === 0 ? (
-              <div className="p-6 text-xs text-stone-400">Chưa có tin nhắn nào từ khách.</div>
+              <div className="p-6 text-xs text-neutral-400">Chưa có hội thoại nào.</div>
             ) : (
               rooms.map((rm) => (
                 <button
                   key={rm.id}
                   onClick={() => setActiveRoomId(rm.id)}
-                  className={`w-full text-left p-4 border-b border-stone-100 text-xs hover:bg-[#FAF9F6] ${activeRoomId === rm.id ? "bg-[#FAF9F6] font-bold" : ""}`}
+                  className={`w-full text-left p-4 border-b border-neutral-200 text-xs hover:bg-[#FAFAFA] ${activeRoomId === rm.id ? "bg-[#FAFAFA] font-semibold" : ""}`}
                 >
-                  <div className="text-stone-900">{rm.customerName}</div>
-                  <div className="text-stone-500">{rm.customerEmail}</div>
-                  <div className="text-[10px] text-stone-400 mt-1">{formatDateTime(rm.lastMessageAt)}</div>
+                  <div className="text-black">{rm.customerName}</div>
+                  <div className="text-neutral-500">{rm.customerEmail}</div>
+                  <div className="text-[10px] text-neutral-400 mt-1">{formatDateTime(rm.lastMessageAt)}</div>
                 </button>
               ))
             )}
           </div>
           <div className="md:col-span-2 flex flex-col">
-            <div className="flex-1 p-4 overflow-y-auto space-y-2 bg-[#F7F5F0]">
+            <div className="flex-1 p-4 overflow-y-auto space-y-2 bg-[#FAFAFA]">
               {roomMsgs.map((m) => (
                 <div key={m.id} className={`flex flex-col ${m.senderRole !== "CUSTOMER" ? "items-end" : "items-start"}`}>
-                  <span className="text-[10px] text-stone-400">{m.senderName}</span>
-                  <div className={`px-3 py-2 rounded-xl text-xs max-w-[80%] ${m.senderRole !== "CUSTOMER" ? "bg-[#1C1917] text-white" : "bg-white border border-[#E7E2D8]"}`}>
+                  <span className="text-[10px] text-neutral-400 mb-0.5">{m.senderName}</span>
+                  <div className={`px-3 py-2 text-xs max-w-[80%] ${m.senderRole !== "CUSTOMER" ? "bg-black text-white" : "bg-white border border-neutral-200 text-black"}`}>
                     {m.content}
                   </div>
                 </div>
               ))}
             </div>
             {activeRoomId && (
-              <form onSubmit={sendStaffMessage} className="p-3 border-t border-[#E7E2D8] flex gap-2">
-                <input value={staffReply} onChange={(e) => setStaffReply(e.target.value)} placeholder="Nhắn trả lời khách..." className="flex-1 px-3 py-2 rounded-xl border border-[#E5DFD5] text-xs" />
-                <button className="px-4 py-2 rounded-xl bg-[#C12B2B] text-white"><Send className="w-4 h-4" /></button>
+              <form onSubmit={sendStaffMessage} className="p-3 border-t border-neutral-200 flex gap-2 bg-white">
+                <input value={staffReply} onChange={(e) => setStaffReply(e.target.value)} placeholder="Nhập nội dung phản hồi..." className="flex-1 px-3 py-2 border border-neutral-300 focus:border-black focus:outline-none text-xs" />
+                <button className="px-4 py-2 bg-black text-white"><Send className="w-4 h-4" /></button>
               </form>
             )}
           </div>
         </div>
       )}
 
+      {/* Packing Modal */}
       {packOrder && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 text-xs">
-            <h3 className="font-black text-base text-stone-900">Kiểm tra đóng gói — #{packOrder.orderCode}</h3>
+          <div className="bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
+            <h3 className="font-semibold text-base text-black">Kiểm tra đóng gói — #{packOrder.orderCode}</h3>
             {[
-              ["sleeveProtected", "1. Đã bọc sleeve mềm (bắt buộc)"],
-              ["toploaderProtected", "2. Đã cho vào toploader cứng (bắt buộc)"],
-              ["cardboardSandwiched", "3. Đã kẹp bìa cứng 2 mặt"],
-              ["bubbleWrapped", "4. Đã quấn xốp hơi chống sốc (bắt buộc)"],
-              ["tamperSealApplied", "5. Đã dán tem niêm phong"]
+              ["sleeveProtected", "1. Bọc sleeve mềm (bắt buộc)"],
+              ["toploaderProtected", "2. Đặt trong toploader cứng (bắt buộc)"],
+              ["cardboardSandwiched", "3. Kẹp bìa cứng 2 mặt"],
+              ["bubbleWrapped", "4. Quấn màng xốp chống sốc (bắt buộc)"],
+              ["tamperSealApplied", "5. Dán tem niêm phong"]
             ].map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2">
+              <label key={key} className="flex items-center gap-2 text-neutral-800">
                 <input
                   type="checkbox"
                   checked={Boolean(packForm[key as keyof typeof packForm])}
                   onChange={(e) => setPackForm({ ...packForm, [key]: e.target.checked })}
+                  className="accent-black"
                 />
                 <span>{label}</span>
               </label>
             ))}
-            <input value={packForm.packingProofUrl} onChange={(e) => setPackForm({ ...packForm, packingProofUrl: e.target.value })} placeholder="Link ảnh/video đóng gói" className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5]" />
+            <input value={packForm.packingProofUrl} onChange={(e) => setPackForm({ ...packForm, packingProofUrl: e.target.value })} placeholder="Liên kết ảnh/video đóng gói" className="w-full px-3 py-2 border border-neutral-300" />
             <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setPackOrder(null)} className="px-4 py-2 rounded-xl border">Hủy</button>
-              <button onClick={() => orderAction(`/api/v1/admin/orders/${packOrder.id}/pack`, packForm)} className="px-4 py-2 rounded-xl bg-[#1C1917] text-white font-bold">
-                Xác nhận đã gói
+              <button onClick={() => setPackOrder(null)} className="px-4 py-2 border border-neutral-300">Hủy</button>
+              <button onClick={() => orderAction(`/api/v1/admin/orders/${packOrder.id}/pack`, packForm)} className="px-4 py-2 bg-black text-white font-medium">
+                Xác nhận đóng gói
               </button>
             </div>
           </div>
         </div>
       )}
 
+      {/* Ship Modal */}
       {shipOrder && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 text-xs">
-            <h3 className="font-black text-base text-stone-900">Gửi đơn vận chuyển — #{shipOrder.orderCode}</h3>
-            <select value={shipForm.shippingCarrier} onChange={(e) => setShipForm({ ...shipForm, shippingCarrier: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5]">
+          <div className="bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
+            <h3 className="font-semibold text-base text-black">Bàn giao vận chuyển — #{shipOrder.orderCode}</h3>
+            <select value={shipForm.shippingCarrier} onChange={(e) => setShipForm({ ...shipForm, shippingCarrier: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
               <option value="Giao Hàng Nhanh (GHN)">Giao Hàng Nhanh (GHN)</option>
               <option value="Giao Hàng Tiết Kiệm (GHTK)">Giao Hàng Tiết Kiệm (GHTK)</option>
               <option value="J&T Express">J&amp;T Express</option>
               <option value="Viettel Post">Viettel Post</option>
               <option value="Giao hỏa tốc nội thành">Giao hỏa tốc nội thành</option>
             </select>
-            <input value={shipForm.trackingCode} onChange={(e) => setShipForm({ ...shipForm, trackingCode: e.target.value })} placeholder="Mã vận đơn" className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5]" />
+            <input value={shipForm.trackingCode} onChange={(e) => setShipForm({ ...shipForm, trackingCode: e.target.value })} placeholder="Mã vận đơn" className="w-full px-3 py-2 border border-neutral-300" />
             <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setShipOrder(null)} className="px-4 py-2 rounded-xl border">Hủy</button>
-              <button onClick={() => orderAction(`/api/v1/admin/orders/${shipOrder.id}/ship`, shipForm)} className="px-4 py-2 rounded-xl bg-[#C12B2B] text-white font-bold">
+              <button onClick={() => setShipOrder(null)} className="px-4 py-2 border border-neutral-300">Hủy</button>
+              <button onClick={() => orderAction(`/api/v1/admin/orders/${shipOrder.id}/ship`, shipForm)} className="px-4 py-2 bg-black text-white font-medium">
                 Xác nhận gửi hàng
               </button>
             </div>

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Scale, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
 import { ProductDetail } from "@/lib/types";
@@ -23,76 +23,90 @@ export default function ComparePage() {
   }, [compareIds]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
+    <div className="max-w-[1280px] mx-auto px-4 py-8">
+      <div className="text-xs text-neutral-500 mb-4">
+        <Link href="/" className="hover:text-black">Trang chủ</Link>
+        <span className="mx-2">/</span>
+        <span className="text-black">So sánh sản phẩm</span>
+      </div>
+
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-black flex items-center gap-2 text-stone-900">
-          <Scale className="w-6 h-6 text-[#C12B2B]" /> So sánh sản phẩm ({items.length}/4)
-        </h1>
+        <h1 className="text-xl font-semibold text-black">So sánh sản phẩm ({items.length}/4)</h1>
         {items.length > 0 && (
-          <button onClick={clearCompare} className="text-xs font-bold text-[#C12B2B] hover:underline flex items-center gap-1">
-            <Trash2 className="w-4 h-4" /> Xóa hết
+          <button onClick={clearCompare} className="text-xs text-neutral-600 hover:text-black flex items-center gap-1">
+            <Trash2 className="w-3.5 h-3.5" /> Xóa tất cả
           </button>
         )}
       </div>
 
       {items.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E7E2D8] p-12 text-center space-y-3">
-          <p className="text-stone-500 text-sm">Bạn chưa thêm sản phẩm nào vào bảng so sánh.</p>
-          <Link href="/products" className="inline-block px-5 py-2.5 rounded-xl bg-[#1C1917] text-white text-xs font-bold">
-            Xem danh sách sản phẩm
+        <div className="border border-neutral-200 p-12 text-center space-y-4">
+          <p className="text-sm text-neutral-500">Chưa có sản phẩm trong danh sách so sánh.</p>
+          <Link href="/products" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
+            Xem sản phẩm
           </Link>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-[#E7E2D8] overflow-x-auto">
+        <div className="border border-neutral-200 overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead>
-              <tr className="border-b border-[#E7E2D8] bg-[#FAF9F6]">
-                <th className="p-4 w-44 text-xs uppercase text-stone-500">Thông tin</th>
+              <tr className="border-b border-neutral-200 bg-[#FAFAFA]">
+                <th className="p-4 w-44 text-xs font-semibold uppercase text-neutral-500">Thuộc tính</th>
                 {items.map((p) => (
-                  <th key={p.id} className="p-4 min-w-[220px] align-top">
+                  <th key={p.id} className="p-4 min-w-[220px] align-top border-l border-neutral-200">
                     <div className="flex flex-col items-center text-center gap-2">
-                      <img src={p.baseImageUrl || ""} alt={p.name} className="h-36 object-contain" />
-                      <Link href={`/products/${p.slug}`} className="font-bold text-stone-900 hover:text-[#C12B2B]">
+                      <img src={p.baseImageUrl || ""} alt={p.name} className="h-32 object-contain" />
+                      <Link href={`/products/${p.slug}`} className="text-xs font-medium text-black hover:text-[#5C5C5C]">
                         {p.name}
                       </Link>
-                      <button onClick={() => toggleCompare(p.id)} className="text-[11px] text-[#C12B2B] hover:underline">
-                        Bỏ ra
+                      <button onClick={() => toggleCompare(p.id)} className="text-[11px] text-neutral-500 hover:text-black underline">
+                        Bỏ chọn
                       </button>
                     </div>
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100 text-xs">
+            <tbody className="divide-y divide-neutral-200 text-xs">
               <tr>
-                <td className="p-4 font-bold text-stone-600">Giá từ</td>
-                {items.map((p) => <td key={p.id} className="p-4 font-extrabold text-[#C12B2B] text-base text-center">{formatVnd(p.minPrice)}</td>)}
-              </tr>
-              <tr>
-                <td className="p-4 font-bold text-stone-600">Loại</td>
-                {items.map((p) => <td key={p.id} className="p-4 text-center">{PRODUCT_TYPE_LABEL[p.productType]}</td>)}
-              </tr>
-              <tr>
-                <td className="p-4 font-bold text-stone-600">Set bài</td>
-                {items.map((p) => <td key={p.id} className="p-4 text-center">{p.set?.name || "—"}</td>)}
-              </tr>
-              <tr>
-                <td className="p-4 font-bold text-stone-600">Số thẻ / Độ hiếm</td>
+                <td className="p-4 font-medium text-neutral-600">Giá từ</td>
                 {items.map((p) => (
-                  <td key={p.id} className="p-4 text-center">
-                    {p.cardMetadata ? `#${p.cardMetadata.cardNumber} • ${p.cardMetadata.rarity}` : "—"}
+                  <td key={p.id} className="p-4 font-bold text-black text-sm text-center border-l border-neutral-200">
+                    {formatVnd(p.minPrice)}
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-bold text-stone-600">Phân loại sẵn có</td>
+                <td className="p-4 font-medium text-neutral-600">Danh mục</td>
                 {items.map((p) => (
-                  <td key={p.id} className="p-4">
-                    <div className="space-y-1">
+                  <td key={p.id} className="p-4 text-center border-l border-neutral-200">
+                    {PRODUCT_TYPE_LABEL[p.productType]}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="p-4 font-medium text-neutral-600">Bộ mở rộng</td>
+                {items.map((p) => (
+                  <td key={p.id} className="p-4 text-center border-l border-neutral-200">{p.set?.name || "—"}</td>
+                ))}
+              </tr>
+              <tr>
+                <td className="p-4 font-medium text-neutral-600">Số thẻ / Độ hiếm</td>
+                {items.map((p) => (
+                  <td key={p.id} className="p-4 text-center border-l border-neutral-200">
+                    {p.cardMetadata ? `#${p.cardMetadata.cardNumber} · ${p.cardMetadata.rarity}` : "—"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="p-4 font-medium text-neutral-600">Phân loại</td>
+                {items.map((p) => (
+                  <td key={p.id} className="p-4 border-l border-neutral-200">
+                    <div className="space-y-1.5">
                       {p.variants.map((v) => (
-                        <div key={v.id} className="flex justify-between gap-2 bg-[#F7F5F0] px-2 py-1 rounded">
+                        <div key={v.id} className="flex justify-between gap-2 bg-[#FAFAFA] border border-neutral-100 px-2 py-1">
                           <span>{v.summaryLabel}</span>
-                          <span className="font-bold">{formatVnd(v.price)}</span>
+                          <span className="font-semibold text-black">{formatVnd(v.price)}</span>
                         </div>
                       ))}
                     </div>
@@ -100,15 +114,15 @@ export default function ComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-bold text-stone-600">Mua hàng</td>
+                <td className="p-4 font-medium text-neutral-600">Thao tác</td>
                 {items.map((p) => {
                   const v = p.variants.find((x) => x.availableStock > 0) || p.variants[0];
                   return (
-                    <td key={p.id} className="p-4 text-center">
+                    <td key={p.id} className="p-4 text-center border-l border-neutral-200">
                       <button
                         disabled={!v || v.availableStock <= 0}
                         onClick={() => v && addToCart(v.id, 1)}
-                        className="px-4 py-2 rounded-xl bg-[#1C1917] hover:bg-[#C12B2B] text-white font-bold disabled:bg-stone-200 transition"
+                        className="px-4 py-2 bg-black hover:bg-neutral-800 text-white text-xs font-medium disabled:bg-neutral-300"
                       >
                         Thêm vào giỏ
                       </button>

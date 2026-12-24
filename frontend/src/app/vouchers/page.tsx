@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Ticket, Truck, Check, Copy } from "lucide-react";
+import Link from "next/link";
+import { Check, Copy } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { Voucher } from "@/lib/types";
 import { formatDateTime, formatVnd } from "@/lib/format";
@@ -21,7 +22,7 @@ export default function VouchersPage() {
 
   const saveVoucher = async (code: string) => {
     if (!user) {
-      toast("Bạn cần đăng nhập để lưu mã giảm giá.", "error");
+      toast("Vui lòng đăng nhập để lưu mã giảm giá.", "error");
       return;
     }
     try {
@@ -34,73 +35,84 @@ export default function VouchersPage() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
-      <div className="bg-[#1C1917] text-white rounded-3xl p-7">
-        <h1 className="text-2xl sm:text-3xl font-black flex items-center gap-2">
-          <Ticket className="w-7 h-7 text-amber-400" /> Kho mã giảm giá
-        </h1>
-        <p className="text-sm text-stone-300 mt-1">
-          Lưu trước mã giảm tiền hàng và mã freeship để dùng chung khi đặt hàng nhé.
+    <div className="max-w-[1280px] mx-auto px-4 py-8 space-y-8">
+      <div className="text-xs text-neutral-500">
+        <Link href="/" className="hover:text-black">Trang chủ</Link>
+        <span className="mx-2">/</span>
+        <span className="text-black">Mã giảm giá</span>
+      </div>
+
+      <div className="border-b border-neutral-200 pb-5">
+        <h1 className="text-2xl font-semibold text-black">Mã giảm giá</h1>
+        <p className="text-xs text-neutral-500 mt-1">
+          Lưu mã giảm giá đơn hàng và mã miễn phí vận chuyển để áp dụng khi thanh toán.
         </p>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-4">
-        {vouchers.map((v) => {
-          const isShip = v.voucherType === "FREE_SHIPPING";
-          const pct = Math.min(100, Math.round((v.usedCount / Math.max(1, v.usageLimit)) * 100));
-          return (
-            <div key={v.id} className="bg-white rounded-2xl border border-[#E7E2D8] overflow-hidden flex shadow-sm">
-              <div
-                className={`w-28 shrink-0 flex flex-col items-center justify-center p-3 text-white text-center ${
-                  isShip ? "bg-emerald-700" : "bg-[#C12B2B]"
-                }`}
-              >
-                {isShip ? <Truck className="w-6 h-6 mb-1" /> : <Ticket className="w-6 h-6 mb-1" />}
-                <div className="text-[11px] font-bold uppercase">{isShip ? "Freeship" : "Giảm giá"}</div>
-                <div className="text-xs font-extrabold mt-1">
-                  {v.voucherType === "PERCENTAGE" ? `-${v.discountValue}%` : `-${formatVnd(v.discountValue)}`}
+      {vouchers.length === 0 ? (
+        <div className="border border-neutral-200 p-12 text-center text-sm text-neutral-500">
+          Hiện chưa có mã giảm giá nào.
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 gap-4">
+          {vouchers.map((v) => {
+            const isShip = v.voucherType === "FREE_SHIPPING";
+            const pct = Math.min(100, Math.round((v.usedCount / Math.max(1, v.usageLimit)) * 100));
+            return (
+              <div key={v.id} className="bg-white border border-neutral-200 flex">
+                <div
+                  className={`w-28 shrink-0 flex flex-col items-center justify-center p-3 text-center border-r border-neutral-200 ${
+                    isShip ? "bg-[#FAFAFA] text-black" : "bg-black text-white"
+                  }`}
+                >
+                  <div className="text-[10px] font-medium uppercase tracking-wider opacity-80">
+                    {isShip ? "Vận chuyển" : "Đơn hàng"}
+                  </div>
+                  <div className="text-sm font-bold mt-1">
+                    {v.voucherType === "PERCENTAGE" ? `-${v.discountValue}%` : `-${formatVnd(v.discountValue)}`}
+                  </div>
                 </div>
-              </div>
-              <div className="p-4 flex-1 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-sm text-stone-900">{v.title}</span>
+                <div className="p-4 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-sm text-black">{v.title}</span>
+                      <button
+                        onClick={() => { navigator.clipboard?.writeText(v.code); toast(`Đã sao chép mã ${v.code}.`); }}
+                        className="text-[11px] font-mono border border-neutral-200 bg-[#FAFAFA] hover:border-black px-2 py-0.5 flex items-center gap-1 text-black shrink-0"
+                      >
+                        {v.code} <Copy className="w-3 h-3" />
+                      </button>
+                    </div>
+                    {v.description && <p className="text-xs text-neutral-500 mt-1">{v.description}</p>}
+                    <div className="text-[11px] text-neutral-500 mt-1.5">
+                      Đơn tối thiểu: <strong className="text-black">{formatVnd(v.minOrderAmount)}</strong> · HSD: {formatDateTime(v.endDate)}
+                    </div>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between gap-3">
+                    <div className="flex-1">
+                      <div className="h-1 bg-neutral-200 overflow-hidden">
+                        <div className="h-full bg-black" style={{ width: `${Math.max(6, pct)}%` }} />
+                      </div>
+                      <div className="text-[10px] text-neutral-400 mt-1">Đã dùng {v.usedCount}/{v.usageLimit}</div>
+                    </div>
                     <button
-                      onClick={() => { navigator.clipboard?.writeText(v.code); toast(`Đã copy mã ${v.code}`); }}
-                      className="text-[11px] font-mono bg-[#F7F5F0] hover:bg-stone-200 px-2 py-0.5 rounded flex items-center gap-1 text-stone-700"
+                      disabled={v.savedByUser || !v.usableNow}
+                      onClick={() => saveVoucher(v.code)}
+                      className={`px-3.5 py-1.5 text-xs font-medium flex items-center gap-1 border ${
+                        v.savedByUser
+                          ? "bg-[#FAFAFA] text-neutral-600 border-neutral-300"
+                          : "bg-black hover:bg-neutral-800 text-white border-black"
+                      }`}
                     >
-                      {v.code} <Copy className="w-3 h-3" />
+                      {v.savedByUser ? <><Check className="w-3.5 h-3.5" /> Đã lưu</> : "Lưu mã"}
                     </button>
                   </div>
-                  <p className="text-xs text-stone-500 mt-1">{v.description}</p>
-                  <div className="text-[11px] text-stone-500 mt-1.5">
-                    Đơn từ: <strong>{formatVnd(v.minOrderAmount)}</strong> • Hạn dùng: {formatDateTime(v.endDate)}
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center justify-between gap-3">
-                  <div className="flex-1">
-                    <div className="h-1.5 bg-stone-100 rounded-full overflow-hidden">
-                      <div className="h-full bg-amber-500" style={{ width: `${Math.max(6, pct)}%` }} />
-                    </div>
-                    <div className="text-[10px] text-stone-400 mt-0.5">Đã dùng {v.usedCount}/{v.usageLimit}</div>
-                  </div>
-                  <button
-                    disabled={v.savedByUser || !v.usableNow}
-                    onClick={() => saveVoucher(v.code)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 ${
-                      v.savedByUser
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                        : "bg-[#1C1917] hover:bg-[#C12B2B] text-white transition"
-                    }`}
-                  >
-                    {v.savedByUser ? <><Check className="w-3.5 h-3.5" /> Đã lưu</> : "Lưu mã"}
-                  </button>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
