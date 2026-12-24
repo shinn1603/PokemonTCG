@@ -35,7 +35,7 @@ app:
     access-expiration-ms: 86400000       # 24h
     refresh-expiration-ms: 604800000     # 7 days
   cors:
-    allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+    allowed-origins: ${CORS_ORIGINS:http://localhost:*,http://127.0.0.1:*}
   business:
     cod-max-amount: 3000000              # Đơn > 3.000.000đ không cho chọn COD
     reservation-minutes: 15              # Giữ chỗ tồn kho 15 phút cho thanh toán online

@@ -29,15 +29,20 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-    cache: "no-store"
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      cache: "no-store"
+    });
+  } catch {
+    throw new Error(`Không kết nối được server (${API_BASE}). Vui lòng kiểm tra Backend đã bật chưa.`);
+  }
 
   const payload = await res.json().catch(() => ({
     success: false,
-    message: `Lỗi kết nối máy chủ (${res.status})`,
+    message: `Máy chủ phản hồi lỗi (${res.status})`,
     data: null,
     timestamp: new Date().toISOString()
   }));
@@ -45,7 +50,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   if (!res.ok || payload.success === false) {
     const errMsg = payload.errors
       ? Object.values(payload.errors).join("; ")
-      : payload.message || `Request thất bại (${res.status})`;
+      : payload.message || `Thao tác không thành công (${res.status})`;
     throw new Error(errMsg);
   }
   return payload as ApiResponse<T>;

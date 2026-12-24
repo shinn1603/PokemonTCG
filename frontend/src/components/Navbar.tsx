@@ -5,15 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Search,
-  ShoppingCart,
+  ShoppingBag,
   User,
-  ShieldCheck,
-  Sparkles,
   Scale,
   LogOut,
   Ticket,
   Coins,
-  LayoutDashboard
+  LayoutDashboard,
+  Flame
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
@@ -64,57 +63,57 @@ export default function Navbar() {
   const isStaff = user && ["ADMIN", "STAFF_WAREHOUSE", "STAFF_CSKH"].includes(user.role);
 
   return (
-    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
-      {/* Top Bar */}
-      <div className="bg-slate-900 text-slate-200 text-xs py-1.5">
+    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-[#E7E2D8]">
+      {/* Subtle Top Announcement */}
+      <div className="bg-[#1C1917] text-stone-300 text-xs py-1.5">
         <div className="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1 text-amber-400 font-medium">
-              <ShieldCheck className="w-3.5 h-3.5" /> 100% Thẻ Pokémon TCG Chính Hãng
-            </span>
-            <span className="hidden sm:inline text-slate-400">|</span>
-            <span className="hidden sm:inline">Đóng gói 4 lớp chống cong (Sleeve + Toploader + Bìa cứng + Xốp hơi)</span>
+          <div className="flex items-center gap-3">
+            <span className="text-amber-300 font-medium">Thẻ Pokémon chính hãng Anh / Nhật</span>
+            <span className="hidden sm:inline text-stone-600">•</span>
+            <span className="hidden sm:inline text-stone-400">Bọc sleeve + toploader kỹ từng đơn • Hỏa tốc 2–4h TP.HCM & Hà Nội</span>
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/vouchers" className="hover:text-amber-300 flex items-center gap-1">
-              <Ticket className="w-3.5 h-3.5" /> Kho Voucher
+            <Link href="/vouchers" className="hover:text-white flex items-center gap-1 transition">
+              <Ticket className="w-3.5 h-3.5 text-amber-400" /> Mã giảm giá
             </Link>
-            <Link href="/account/points" className="hover:text-amber-300 flex items-center gap-1">
-              <Coins className="w-3.5 h-3.5" /> Điểm danh PokéPoint
+            <Link href="/account/points" className="hover:text-white flex items-center gap-1 transition">
+              <Coins className="w-3.5 h-3.5 text-amber-400" /> Điểm danh nhận Xu
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Main Nav */}
-      <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-2 shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white font-black shadow">
-            PV
+      {/* Main Header */}
+      <div className="max-w-7xl mx-auto px-4 py-3.5 flex items-center justify-between gap-4">
+        <Link href="/" className="flex items-center gap-2.5 shrink-0">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-b from-[#C83232] via-[#C83232] to-[#1C1917] p-[2px] flex items-center justify-center shadow-sm">
+            <div className="w-full h-full rounded-full bg-white flex items-center justify-center">
+              <span className="w-3 h-3 rounded-full border-2 border-[#1C1917] bg-[#C83232]" />
+            </div>
           </div>
           <div>
-            <div className="font-extrabold text-lg leading-none tracking-tight text-slate-900">
-              Poké<span className="text-blue-600">Vault</span>
+            <div className="font-black text-lg leading-none tracking-tight text-stone-900">
+              Poké<span className="text-[#C12B2B]">Vault</span>
             </div>
-            <div className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold">
-              TCG Collector Store
+            <div className="text-[10px] text-stone-500 font-medium mt-0.5">
+              Shop Thẻ Bài Pokémon
             </div>
           </div>
         </Link>
 
-        {/* Search Autocomplete */}
+        {/* Search Bar */}
         <div ref={boxRef} className="relative flex-1 max-w-xl hidden md:block">
           <form onSubmit={submitSearch} className="relative">
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => suggestions.length > 0 && setOpenDrop(true)}
-              placeholder="Tìm tên Pokémon, mã thẻ (VD: 199/165), Set 151, PSA 10..."
-              className="w-full pl-4 pr-11 py-2.5 rounded-xl bg-slate-100 border border-slate-200 focus:bg-white focus:border-blue-500 focus:outline-none text-sm"
+              placeholder="Tìm tên Pokémon, số thẻ (199/165), Set 151, ETB..."
+              className="w-full pl-4 pr-11 py-2.5 rounded-xl bg-[#F7F5F0] border border-[#E5DFD5] focus:bg-white focus:border-[#C12B2B] focus:outline-none text-sm text-stone-900 placeholder:text-stone-400"
             />
             <button
               type="submit"
-              className="absolute right-1.5 top-1.5 p-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              className="absolute right-1.5 top-1.5 p-1.5 bg-[#1C1917] text-white rounded-lg hover:bg-[#C12B2B] transition"
               aria-label="Tìm kiếm"
             >
               <Search className="w-4 h-4" />
@@ -122,43 +121,43 @@ export default function Navbar() {
           </form>
 
           {openDrop && suggestions.length > 0 && (
-            <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden z-50">
+            <div className="absolute left-0 right-0 mt-1.5 bg-white border border-[#E5DFD5] rounded-xl shadow-xl overflow-hidden z-50">
               {suggestions.map((item) => (
                 <Link
                   key={item.id}
                   href={`/products/${item.slug}`}
                   onClick={() => setOpenDrop(false)}
-                  className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-blue-50/70 transition border-b last:border-b-0 border-slate-100"
+                  className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-[#F7F5F0] transition border-b last:border-b-0 border-stone-100"
                 >
                   <img
                     src={item.imageUrl || "https://images.pokemontcg.io/sv3pt5/symbol.png"}
                     alt={item.name}
-                    className="w-10 h-12 object-contain rounded bg-slate-50 p-0.5"
+                    className="w-10 h-12 object-contain rounded bg-[#F7F5F0] p-0.5"
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-slate-900 truncate">{item.name}</div>
-                    <div className="text-xs text-slate-500 flex items-center gap-2">
+                    <div className="text-sm font-semibold text-stone-900 truncate">{item.name}</div>
+                    <div className="text-xs text-stone-500 flex items-center gap-1.5">
                       <span>{item.setName || item.productType}</span>
-                      {item.rarity && <span className="text-amber-600 font-medium">• {item.rarity}</span>}
+                      {item.rarity && <span className="text-amber-700 font-medium">• {item.rarity}</span>}
                     </div>
                   </div>
-                  <div className="text-sm font-bold text-blue-600 shrink-0">{formatVnd(item.minPrice)}</div>
+                  <div className="text-sm font-bold text-[#C12B2B] shrink-0">{formatVnd(item.minPrice)}</div>
                 </Link>
               ))}
             </div>
           )}
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        {/* Right Actions */}
+        <div className="flex items-center gap-2 sm:gap-2.5">
           {compareIds.length > 0 && (
             <Link
               href="/compare"
-              className="relative p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700"
+              className="relative p-2.5 rounded-xl border border-[#E5DFD5] hover:bg-[#F7F5F0] text-stone-700"
               title="So sánh thẻ"
             >
-              <Scale className="w-5 h-5" />
-              <span className="absolute -top-1.5 -right-1.5 bg-amber-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+              <Scale className="w-4 h-4" />
+              <span className="absolute -top-1.5 -right-1.5 bg-amber-600 text-white text-[10px] font-bold w-4.5 h-4.5 px-1 rounded-full flex items-center justify-center">
                 {compareIds.length}
               </span>
             </Link>
@@ -166,12 +165,12 @@ export default function Navbar() {
 
           <Link
             href="/cart"
-            className="relative p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700"
+            className="relative p-2.5 rounded-xl border border-[#E5DFD5] hover:bg-[#F7F5F0] text-stone-700"
             title="Giỏ hàng"
           >
-            <ShoppingCart className="w-5 h-5" />
+            <ShoppingBag className="w-4 h-4" />
             {(cart?.totalQuantity || 0) > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+              <span className="absolute -top-1.5 -right-1.5 bg-[#C12B2B] text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center">
                 {cart?.totalQuantity}
               </span>
             )}
@@ -180,9 +179,9 @@ export default function Navbar() {
           {isStaff && (
             <Link
               href="/admin"
-              className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-900 text-white text-xs font-semibold hover:bg-stone-800"
             >
-              <LayoutDashboard className="w-4 h-4" /> Quản trị
+              <LayoutDashboard className="w-4 h-4" /> Quản lý
             </Link>
           )}
 
@@ -190,17 +189,17 @@ export default function Navbar() {
             <div className="flex items-center gap-2">
               <Link
                 href="/account"
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-100 hover:bg-blue-100/70"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F7F5F0] border border-[#E5DFD5] hover:border-stone-300"
               >
-                <User className="w-4 h-4 text-blue-600" />
+                <User className="w-4 h-4 text-stone-700" />
                 <div className="hidden sm:block text-left">
-                  <div className="text-xs font-bold text-slate-900 max-w-[110px] truncate">{user.fullName}</div>
-                  <div className="text-[10px] text-amber-600 font-semibold">{user.pointBalance.toLocaleString()} Xu</div>
+                  <div className="text-xs font-bold text-stone-900 max-w-[110px] truncate">{user.fullName}</div>
+                  <div className="text-[10px] text-amber-700 font-semibold">{user.pointBalance.toLocaleString()} Xu</div>
                 </div>
               </Link>
               <button
                 onClick={logout}
-                className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-500"
+                className="p-2.5 rounded-xl border border-[#E5DFD5] hover:bg-red-50 hover:text-[#C12B2B] text-stone-500"
                 title="Đăng xuất"
               >
                 <LogOut className="w-4 h-4" />
@@ -209,7 +208,7 @@ export default function Navbar() {
           ) : (
             <Link
               href="/login"
-              className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-sm"
+              className="px-4 py-2.5 rounded-xl bg-[#C12B2B] text-white text-sm font-semibold hover:bg-[#9E1F1F] transition"
             >
               Đăng nhập
             </Link>
@@ -217,32 +216,32 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Category Strip */}
-      <nav className="border-t border-slate-100 bg-white">
-        <div className="max-w-7xl mx-auto px-4 flex items-center gap-1 sm:gap-5 overflow-x-auto py-2 text-sm font-medium text-slate-700">
-          <Link href="/products" className="px-2 py-1 rounded-lg hover:text-blue-600 whitespace-nowrap">
-            Tất cả sản phẩm
+      {/* Category Nav */}
+      <nav className="border-t border-stone-100 bg-white">
+        <div className="max-w-7xl mx-auto px-4 flex items-center gap-1 sm:gap-5 overflow-x-auto py-2 text-sm font-medium text-stone-700">
+          <Link href="/products" className="px-2 py-1 rounded-lg hover:text-[#C12B2B] whitespace-nowrap">
+            Tất cả thẻ
           </Link>
-          <Link href="/products?productType=SINGLE" className="px-2 py-1 rounded-lg hover:text-blue-600 whitespace-nowrap">
+          <Link href="/products?productType=SINGLE" className="px-2 py-1 rounded-lg hover:text-[#C12B2B] whitespace-nowrap">
             Thẻ lẻ (Singles)
           </Link>
-          <Link href="/products?productType=SEALED" className="px-2 py-1 rounded-lg hover:text-blue-600 whitespace-nowrap">
-            Hộp nguyên Seal
+          <Link href="/products?productType=SEALED" className="px-2 py-1 rounded-lg hover:text-[#C12B2B] whitespace-nowrap">
+            Hộp nguyên seal
           </Link>
-          <Link href="/products?productType=GRADED" className="px-2 py-1 rounded-lg hover:text-blue-600 whitespace-nowrap">
-            Thẻ Graded (PSA/CGC)
+          <Link href="/products?productType=GRADED" className="px-2 py-1 rounded-lg hover:text-[#C12B2B] whitespace-nowrap">
+            Thẻ PSA / CGC
           </Link>
-          <Link href="/products?productType=ACCESSORY" className="px-2 py-1 rounded-lg hover:text-blue-600 whitespace-nowrap">
-            Phụ kiện bảo vệ
+          <Link href="/products?productType=ACCESSORY" className="px-2 py-1 rounded-lg hover:text-[#C12B2B] whitespace-nowrap">
+            Sleeve & Phụ kiện
           </Link>
-          <Link href="/products?preorder=true" className="px-2 py-1 rounded-lg text-indigo-600 hover:bg-indigo-50 whitespace-nowrap font-semibold">
-            Pre-order Set mới
+          <Link href="/products?preorder=true" className="px-2 py-1 rounded-lg text-stone-900 hover:text-[#C12B2B] whitespace-nowrap font-semibold">
+            Đặt trước (Pre-order)
           </Link>
-          <Link href="/flash-sale" className="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 whitespace-nowrap font-semibold flex items-center gap-1">
-            <Sparkles className="w-4 h-4" /> Flash Sale
+          <Link href="/flash-sale" className="px-2.5 py-1 rounded-lg text-[#C12B2B] bg-red-50/80 hover:bg-red-100/70 whitespace-nowrap font-semibold flex items-center gap-1">
+            <Flame className="w-3.5 h-3.5" /> Deal giờ vàng
           </Link>
-          <Link href="/blog" className="px-2 py-1 rounded-lg hover:text-blue-600 whitespace-nowrap">
-            Blog & Kiểm định
+          <Link href="/blog" className="px-2 py-1 rounded-lg hover:text-[#C12B2B] whitespace-nowrap">
+            Góc chia sẻ
           </Link>
         </div>
       </nav>

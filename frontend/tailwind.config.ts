@@ -9,16 +9,22 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        vault: {
-          50: "#eef6ff",
-          100: "#d9ebff",
-          500: "#2563eb",
-          600: "#1d4ed8",
-          700: "#1e40af",
-          900: "#0f172a"
+        canvas: "#F7F5F0",
+        ink: "#1C1917",
+        brand: {
+          50: "#FDF2F2",
+          100: "#FCE4E4",
+          500: "#D63A3A",
+          600: "#C12B2B",
+          700: "#9E1F1F"
         },
-        pokeGold: "#f59e0b",
-        pokeRed: "#ef4444"
+        gold: {
+          50: "#FEF9EC",
+          100: "#FCEFC7",
+          500: "#D99B16",
+          600: "#B87E0A",
+          700: "#8F6008"
+        }
       }
     }
   },

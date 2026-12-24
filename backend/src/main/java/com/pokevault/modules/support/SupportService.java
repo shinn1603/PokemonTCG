@@ -139,7 +139,7 @@ public class SupportService {
         // 1. Chính sách đóng gói / chống hàng giả
         if (msg.contains("thật") || msg.contains("giả") || msg.contains("chính hãng") || msg.contains("đóng gói") || msg.contains("cong")) {
             return new ChatbotResponse(
-                    "PokéVault cam kết 100% thẻ Pokémon TCG chính hãng (EN/JP). Mọi thẻ lẻ đều được đóng gói chuẩn 4 lớp: Penny Sleeve → Toploader cứng → Kẹp bìa cứng 2 mặt → Túi xốp hơi chống nước. Với thẻ PSA/BGS/CGC, bạn có thể bấm trực tiếp vào Cert Number trên trang sản phẩm để tra cứu trên hệ thống của hãng chấm điểm!",
+                    "Toàn bộ thẻ ở shop đều là hàng chính hãng (Anh/Nhật), kiểm tra kỹ trước khi đăng bán. Khi gửi hàng, mỗi thẻ lẻ đều được bọc sleeve, kẹp toploader, ép hai mặt bìa cứng rồi mới quấn chống sốc để thẻ không bị cong góc. Với thẻ PSA/BGS/CGC, bạn có thể bấm thẳng vào mã Cert trên trang sản phẩm để check trên web hãng.",
                     List.of(),
                     false
             );
@@ -151,7 +151,7 @@ public class SupportService {
                     .searchProducts(null, ProductType.GRADED, null, null, null, null, null, null, null, null, null, true, "best_selling", 0, 3)
                     .items();
             return new ChatbotResponse(
-                    "Thang đánh giá tình trạng thẻ tại PokéVault:\n• NM (Near Mint): Như mới, cạnh sắc nét, gần như không trầy.\n• LP (Lightly Played): Có vết trắng mép nhẹ ở mặt sau.\n• MP/HP: Có dấu hiệu chơi/xước rõ, giá rất tiết kiệm cho người chơi Deck.\n• Graded (PSA/BGS/CGC): Đã được tổ chức quốc tế chấm điểm (9, 9.5, 10) và đóng hộp bảo vệ kèm mã Cert xác thực.",
+                    "Mình giải thích nhanh các mức độ mới của thẻ tại shop:\n- NM (Near Mint): Thẻ gần như mới, mặt trước đẹp, viền hầu như không tróc trắng.\n- LP (Lightly Played): Có vài chấm trắng nhỏ ở mép sau hoặc xước dăm rất nhẹ.\n- MP/HP: Đã qua sử dụng rõ hơn, giá mềm hơn cho bạn mua về lắp deck đánh.\n- Graded (PSA/BGS/CGC): Thẻ đã chấm điểm và đóng hộp kín, có mã Cert tra cứu.",
                     graded,
                     false
             );
@@ -160,7 +160,7 @@ public class SupportService {
         // 3. Chính sách đổi trả / COD / hoàn tiền
         if (msg.contains("đổi trả") || msg.contains("hoàn tiền") || msg.contains("cod") || msg.contains("ship") || msg.contains("vận chuyển")) {
             return new ChatbotResponse(
-                    "Chính sách PokéVault:\n• Đổi trả/Hoàn tiền trong 7 ngày kể từ khi nhận hàng (bắt buộc có video mở hộp nguyên kiện). Hoàn tiền tức thì về PokéPoint hoặc chuyển khoản ngân hàng 1–3 ngày làm việc.\n• Hỗ trợ COD cho đơn có sẵn ≤ 3.000.000đ. Đơn giá trị cao hoặc Pre-order vui lòng thanh toán VietQR/MoMo để giữ chỗ tồn kho 15 phút.\n• Nội thành TP.HCM & Hà Nội hỗ trợ Giao hỏa tốc 2–4 giờ!",
+                    "Thông tin giao hàng & đổi trả của shop:\n- Đổi trả trong 7 ngày nếu thẻ bị lỗi, giao sai hoặc móp khi vận chuyển (nhớ quay video lúc khui hộp giúp shop nhé).\n- Ship COD áp dụng cho đơn hàng có sẵn dưới 3 triệu. Đơn trên 3 triệu hoặc hàng Pre-order chuyển khoản VietQR để shop giữ hàng 15 phút.\n- Nội thành TP.HCM và Hà Nội có giao hỏa tốc 2-4 giờ.",
                     List.of(),
                     false
             );
@@ -169,7 +169,7 @@ public class SupportService {
         // 4. Cần gặp nhân viên
         if (msg.contains("nhân viên") || msg.contains("cskh") || msg.contains("khiếu nại") || msg.contains("lỗi đơn")) {
             return new ChatbotResponse(
-                    "Mình đã ghi nhận yêu cầu hỗ trợ chuyên sâu của bạn. Bạn vui lòng chuyển sang tab 'Chat CSKH trực tuyến' ngay bên cạnh để kết nối trực tiếp với nhân viên PokéVault nhé!",
+                    "Bạn bấm sang tab \"Nhắn với shop\" ngay bên cạnh để trao đổi trực tiếp với nhân viên nhé, bên mình sẽ kiểm tra và hỗ trợ liền.",
                     List.of(),
                     true
             );
@@ -191,8 +191,8 @@ public class SupportService {
                     .searchProducts(null, detectedType, null, null, null, null, null, null, budget, null, null, true, "best_selling", 0, 4)
                     .items();
             String reply = items.isEmpty()
-                    ? "Hiện kho chưa có sản phẩm khớp chính xác tiêu chí này. Bạn thử mở rộng ngân sách hoặc nhắn trực tiếp CSKH để đặt tìm thẻ nhé!"
-                    : "Dưới đây là các sản phẩm Pokémon TCG nổi bật phù hợp nhất với nhu cầu của bạn đang có sẵn trong kho PokéVault:";
+                    ? "Hiện shop chưa có mẫu nào đúng tầm giá này. Bạn thử tăng ngân sách thêm chút hoặc nhắn trực tiếp cho shop để tìm giúp nhé."
+                    : "Shop đang có sẵn mấy mẫu này khớp với nhu cầu của bạn, xem thử nha:";
             return new ChatbotResponse(reply, items, false);
         }
 
@@ -205,7 +205,7 @@ public class SupportService {
 
         if (!found.isEmpty()) {
             return new ChatbotResponse(
-                    "Mình tìm thấy " + found.size() + " sản phẩm liên quan đến \"" + searchWord + "\" đang có mặt tại PokéVault:",
+                    "Mình tìm thấy " + found.size() + " sản phẩm liên quan tới \"" + searchWord + "\" đang có sẵn:",
                     found,
                     false
             );
@@ -216,7 +216,7 @@ public class SupportService {
                 .searchProducts(null, null, null, null, null, null, null, null, null, null, true, true, "best_selling", 0, 3)
                 .items();
         return new ChatbotResponse(
-                "Xin chào Trainer! Mình là Trợ lý AI PokéVault. Bạn có thể hỏi mình:\n• Tìm thẻ theo tên (VD: \"Charizard\", \"Umbreon\", \"Pikachu\", \"151\")\n• Gợi ý theo ngân sách (VD: \"Hộp dưới 2 triệu\", \"Thẻ dưới 500k\")\n• Giải thích độ hiếm, Condition NM/LP, PSA 10 hoặc chính sách đổi trả/COD.\nDưới đây là vài sản phẩm hot nhất hôm nay:",
+                "Chào bạn! Bạn cần tìm thẻ nào cứ gõ tên Pokémon (như Charizard, Pikachu, Umbreon), gõ tầm tiền (như \"hộp dưới 2 triệu\") hoặc hỏi về tình trạng thẻ NM/LP, phí ship và đổi trả nhé.\nVài mẫu đang được tìm nhiều ở shop:",
                 featured,
                 false
         );

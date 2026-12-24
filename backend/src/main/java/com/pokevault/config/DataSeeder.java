@@ -70,18 +70,18 @@ public class DataSeeder implements CommandLineRunner {
         log.info("Seeding initial PokéVault TCG dataset...");
 
         // 1. Users (Demo Accounts)
-        User admin = createUser("admin@pokevault.vn", "Admin123!", "Quản Trị Viên PokéVault", "0901234567", RoleName.ADMIN);
-        createUser("warehouse@pokevault.vn", "Staff123!", "Nguyễn Minh Kho", "0902234567", RoleName.STAFF_WAREHOUSE);
-        createUser("cskh@pokevault.vn", "Staff123!", "Trần Linh CSKH", "0903234567", RoleName.STAFF_CSKH);
-        User customer = createUser("trainer@pokevault.vn", "Trainer123!", "Ash Ketchum VN", "0909888777", RoleName.CUSTOMER);
+        User admin = createUser("admin@pokevault.vn", "Admin123!", "Quản lý cửa hàng", "0901234567", RoleName.ADMIN);
+        createUser("warehouse@pokevault.vn", "Staff123!", "Minh Tuấn (Kho)", "0902234567", RoleName.STAFF_WAREHOUSE);
+        createUser("cskh@pokevault.vn", "Staff123!", "Thảo Linh (CSKH)", "0903234567", RoleName.STAFF_CSKH);
+        User customer = createUser("trainer@pokevault.vn", "Trainer123!", "Hoàng Minh", "0909888777", RoleName.CUSTOMER);
 
         // Give demo customer initial PokéPoint via Ledger
-        loyaltyService.creditPoints(customer.getId(), 50_000L, "ADMIN_ADJUST", "WELCOME", "NEW_TRAINER", "Quà chào mừng Trainer mới gia nhập PokéVault");
+        loyaltyService.creditPoints(customer.getId(), 50_000L, "ADMIN_ADJUST", "WELCOME", "NEW_MEMBER", "Tặng điểm thành viên mới");
 
         // Demo Address Book
         UserAddress addr1 = new UserAddress();
         addr1.setUser(customer);
-        addr1.setReceiverName("Ash Ketchum VN");
+        addr1.setReceiverName("Hoàng Minh");
         addr1.setPhone("0909888777");
         addr1.setProvince("TP. Hồ Chí Minh");
         addr1.setDistrict("TP. Thủ Đức");

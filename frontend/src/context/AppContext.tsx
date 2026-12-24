@@ -39,7 +39,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => [...prev, { id, type, text }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3600);
+    }, 4000);
   }, []);
 
   const refreshCart = useCallback(async () => {
@@ -95,20 +95,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearAuthTokens();
     setUser(null);
     setCart(null);
-    toast("Đã đăng xuất tài khoản", "info");
+    toast("Đã đăng xuất.", "info");
   };
 
   const addToCart = async (variantId: number, quantity = 1) => {
     if (!user) {
-      toast("Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng", "error");
+      toast("Bạn cần đăng nhập để thêm vào giỏ hàng.", "error");
       return;
     }
-    const res = await apiFetch<CartData>("/api/v1/cart/items", {
-      method: "POST",
-      body: JSON.stringify({ variantId, quantity })
-    });
-    setCart(res.data);
-    toast("Đã thêm sản phẩm vào giỏ hàng!");
+    try {
+      const res = await apiFetch<CartData>("/api/v1/cart/items", {
+        method: "POST",
+        body: JSON.stringify({ variantId, quantity })
+      });
+      setCart(res.data);
+      toast("Đã thêm vào giỏ hàng.");
+    } catch (e: unknown) {
+      toast((e as Error).message, "error");
+    }
   };
 
   const toggleCompare = (productId: number) => {
@@ -117,11 +121,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (prev.includes(productId)) {
         next = prev.filter((id) => id !== productId);
       } else if (prev.length >= 4) {
-        toast("Chỉ so sánh tối đa 4 sản phẩm cùng lúc", "error");
+        toast("Chỉ so sánh tối đa 4 thẻ cùng lúc.", "error");
         return prev;
       } else {
         next = [...prev, productId];
-        toast("Đã thêm vào danh sách so sánh", "info");
+        toast("Đã thêm vào bảng so sánh.", "info");
       }
       localStorage.setItem("pv_compare_ids", JSON.stringify(next));
       return next;
@@ -151,17 +155,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {/* Floating Toast Container */}
       <div className="fixed top-4 right-4 z-[999] flex flex-col gap-2 max-w-sm">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`px-4 py-3 rounded-xl shadow-lg text-sm font-medium border transition-all ${
+            className={`px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
               t.type === "error"
-                ? "bg-rose-600 text-white border-rose-700"
+                ? "bg-[#B42323] text-white border-[#911B1B]"
                 : t.type === "info"
-                ? "bg-slate-900 text-white border-slate-700"
-                : "bg-emerald-600 text-white border-emerald-700"
+                ? "bg-stone-900 text-stone-50 border-stone-800"
+                : "bg-emerald-700 text-white border-emerald-800"
             }`}
           >
             {t.text}

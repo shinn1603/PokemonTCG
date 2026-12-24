@@ -6,14 +6,14 @@ import Footer from "@/components/Footer";
 import SupportWidget from "@/components/SupportWidget";
 
 export const metadata: Metadata = {
-  title: "PokéVault TCG — Sàn Thẻ Bài Pokémon Chính Hãng",
-  description: "Chuyên thẻ bài Pokémon TCG chính hãng: Singles EN/JP, Sealed Box/ETB, Graded Slabs PSA/BGS/CGC & phụ kiện bảo quản chuẩn collector."
+  title: "PokéVault — Shop Thẻ Bài Pokémon Chính Hãng",
+  description: "Cửa hàng thẻ bài Pokémon chính hãng Anh / Nhật: thẻ lẻ, hộp nguyên seal, thẻ chấm điểm PSA/CGC và phụ kiện bảo quản."
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="vi">
-      <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900 antialiased">
+      <body className="min-h-screen flex flex-col bg-[#F7F5F0] text-stone-900 antialiased">
         <AppProvider>
           <Navbar />
           <main className="flex-1">{children}</main>
