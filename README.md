@@ -29,8 +29,10 @@ Dự án xây dựng nền tảng thương mại điện tử chuyên biệt cho
 1. **Chạy Backend (cổng 8080):**
    ```bash
    cd backend
-   mvn spring-boot:run
+   mvn package -DskipTests
+   java -jar target/pokevault-backend.jar
    ```
+   *(Hoặc trên Windows chỉ cần chạy `.\run.bat` trong thư mục `backend` — dùng `java -jar` với đường dẫn tương đối để tránh lỗi classpath khi thư mục có tiếng Việt có dấu trên Windows).*
    - Swagger UI: `http://localhost:8080/swagger-ui.html`
 2. **Chạy Frontend (cổng 3000):**
    ```bash
@@ -44,7 +46,8 @@ Dự án xây dựng nền tảng thương mại điện tử chuyên biệt cho
 ```bash
 docker compose up -d
 cd backend
-mvn spring-boot:run -Dspring-boot.run.profiles=postgres
+mvn package -DskipTests
+java -jar target/pokevault-backend.jar --spring.profiles.active=postgres
 ```
 
 ### Chạy kiểm thử nghiệp vụ Backend
