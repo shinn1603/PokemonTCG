@@ -2,7 +2,7 @@ spring:
   application:
     name: pokevault-backend
   profiles:
-    default: local
+    default: mysql
   jpa:
     open-in-view: false
     hibernate:
