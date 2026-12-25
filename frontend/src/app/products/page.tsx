@@ -56,7 +56,7 @@ function ProductsContent() {
     setProductType(sp.get("productType") || "");
     setSetId(sp.get("setId") || "");
     setPreorder(sp.get("preorder") === "true");
-    if (sp.get("sortBy")) setSortBy(sp.get("sortBy") || "newest");
+    setSortBy(sp.get("sortBy") || "newest");
     const urlPage = Math.max(0, (Number(sp.get("page")) || 1) - 1);
     setPage(urlPage);
   }, [sp]);
@@ -89,16 +89,47 @@ function ProductsContent() {
       .finally(() => setLoading(false));
   }, [q, productType, setId, rarity, language, condition, gradingCompany, minPrice, maxPrice, preorder, inStockOnly, sortBy, page, pageSize]);
 
-  const handlePageChange = (nextPage: number) => {
-    setPage(nextPage);
-    const params = new URLSearchParams(sp.toString());
-    if (nextPage > 0) {
-      params.set("page", String(nextPage + 1));
-    } else {
-      params.delete("page");
+  const syncUrl = (overrides?: {
+    q?: string;
+    productType?: string;
+    setId?: string;
+    preorder?: boolean;
+    sortBy?: string;
+    page?: number;
+    clearAll?: boolean;
+  }) => {
+    if (overrides?.clearAll) {
+      router.replace("/products", { scroll: false });
+      return;
     }
+    const params = new URLSearchParams();
+    const nextQ = (overrides?.q ?? q).trim();
+    const nextType = overrides?.productType ?? productType;
+    const nextSetId = overrides?.setId ?? setId;
+    const nextPreorder = overrides?.preorder ?? preorder;
+    const nextSortBy = overrides?.sortBy ?? sortBy;
+    const nextPage = overrides?.page ?? 0;
+
+    if (nextQ) params.set("q", nextQ);
+    if (nextType) params.set("productType", nextType);
+    if (nextSetId) params.set("setId", nextSetId);
+    if (nextPreorder) params.set("preorder", "true");
+    if (nextSortBy && nextSortBy !== "newest") params.set("sortBy", nextSortBy);
+    if (nextPage > 0) params.set("page", String(nextPage + 1));
+
     const qs = params.toString();
     router.replace(qs ? `/products?${qs}` : "/products", { scroll: false });
+  };
+
+  const clearPageFromUrlIfPresent = () => {
+    if (sp.get("page")) {
+      syncUrl({ page: 0 });
+    }
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(nextPage);
+    syncUrl({ page: nextPage });
     topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -116,6 +147,7 @@ function ProductsContent() {
     setInStockOnly(false);
     setSortBy("newest");
     setPage(0);
+    syncUrl({ clearAll: true });
   };
 
   const heading = preorder
@@ -137,12 +169,15 @@ function ProductsContent() {
     if (id === "ALL") {
       setProductType("");
       setPreorder(false);
+      syncUrl({ productType: "", preorder: false, page: 0 });
     } else if (id === "PREORDER") {
       setProductType("");
       setPreorder(true);
+      syncUrl({ productType: "", preorder: true, page: 0 });
     } else {
       setPreorder(false);
       setProductType(id);
+      syncUrl({ productType: id, preorder: false, page: 0 });
     }
   };
 
@@ -168,7 +203,7 @@ function ProductsContent() {
               <span className="text-neutral-500">Hiển thị:</span>
               <select
                 value={pageSize}
-                onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); }}
+                onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0); clearPageFromUrlIfPresent(); }}
                 className="px-2.5 py-1.5 border border-neutral-300 bg-white text-black focus:border-black cursor-pointer"
               >
                 <option value={8}>8 / trang</option>
@@ -180,7 +215,12 @@ function ProductsContent() {
               <span className="text-neutral-500">Sắp xếp:</span>
               <select
                 value={sortBy}
-                onChange={(e) => { setSortBy(e.target.value); setPage(0); }}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setSortBy(v);
+                  setPage(0);
+                  syncUrl({ sortBy: v, page: 0 });
+                }}
                 className="px-3 py-1.5 border border-neutral-300 bg-white text-black focus:border-black cursor-pointer"
               >
                 <option value="newest">Mặc định</option>
@@ -213,7 +253,7 @@ function ProductsContent() {
             <div className="font-semibold text-black">Từ khóa</div>
             <input
               value={q}
-              onChange={(e) => { setQ(e.target.value); setPage(0); }}
+              onChange={(e) => { setQ(e.target.value); setPage(0); clearPageFromUrlIfPresent(); }}
               placeholder="Tên thẻ, số thẻ..."
               className="w-full px-3 py-2 border border-neutral-300 focus:outline-none focus:border-black"
             />
@@ -223,7 +263,12 @@ function ProductsContent() {
             <div className="font-semibold text-black">Danh mục</div>
             <select
               value={productType}
-              onChange={(e) => { setProductType(e.target.value); setPage(0); }}
+              onChange={(e) => {
+                const v = e.target.value;
+                setProductType(v);
+                setPage(0);
+                syncUrl({ productType: v, page: 0 });
+              }}
               className="w-full px-3 py-2 border border-neutral-300 bg-white focus:outline-none focus:border-black"
             >
               <option value="">Tất cả</option>
@@ -238,7 +283,12 @@ function ProductsContent() {
             <div className="font-semibold text-black">Bộ mở rộng (Set)</div>
             <select
               value={setId}
-              onChange={(e) => { setSetId(e.target.value); setPage(0); }}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSetId(v);
+                setPage(0);
+                syncUrl({ setId: v, page: 0 });
+              }}
               className="w-full px-3 py-2 border border-neutral-300 bg-white focus:outline-none focus:border-black"
             >
               <option value="">Tất cả</option>
@@ -250,7 +300,7 @@ function ProductsContent() {
             <div className="font-semibold text-black">Độ hiếm</div>
             <select
               value={rarity}
-              onChange={(e) => { setRarity(e.target.value); setPage(0); }}
+              onChange={(e) => { setRarity(e.target.value); setPage(0); clearPageFromUrlIfPresent(); }}
               className="w-full px-3 py-2 border border-neutral-300 bg-white focus:outline-none focus:border-black"
             >
               <option value="">Tất cả</option>
@@ -263,7 +313,7 @@ function ProductsContent() {
               <div className="font-semibold text-black">Ngôn ngữ</div>
               <select
                 value={language}
-                onChange={(e) => { setLanguage(e.target.value); setPage(0); }}
+                onChange={(e) => { setLanguage(e.target.value); setPage(0); clearPageFromUrlIfPresent(); }}
                 className="w-full px-2 py-2 border border-neutral-300 bg-white"
               >
                 <option value="">Tất cả</option>
@@ -274,7 +324,7 @@ function ProductsContent() {
               <div className="font-semibold text-black">Tình trạng</div>
               <select
                 value={condition}
-                onChange={(e) => { setCondition(e.target.value); setPage(0); }}
+                onChange={(e) => { setCondition(e.target.value); setPage(0); clearPageFromUrlIfPresent(); }}
                 className="w-full px-2 py-2 border border-neutral-300 bg-white"
               >
                 <option value="">Tất cả</option>
@@ -287,7 +337,7 @@ function ProductsContent() {
             <div className="font-semibold text-black">Hãng chấm điểm</div>
             <select
               value={gradingCompany}
-              onChange={(e) => { setGradingCompany(e.target.value); setPage(0); }}
+              onChange={(e) => { setGradingCompany(e.target.value); setPage(0); clearPageFromUrlIfPresent(); }}
               className="w-full px-3 py-2 border border-neutral-300 bg-white"
             >
               <option value="">Tất cả</option>
@@ -301,14 +351,14 @@ function ProductsContent() {
               <input
                 type="number"
                 value={minPrice}
-                onChange={(e) => { setMinPrice(e.target.value); setPage(0); }}
+                onChange={(e) => { setMinPrice(e.target.value); setPage(0); clearPageFromUrlIfPresent(); }}
                 placeholder="Từ"
                 className="px-2.5 py-2 border border-neutral-300"
               />
               <input
                 type="number"
                 value={maxPrice}
-                onChange={(e) => { setMaxPrice(e.target.value); setPage(0); }}
+                onChange={(e) => { setMaxPrice(e.target.value); setPage(0); clearPageFromUrlIfPresent(); }}
                 placeholder="Đến"
                 className="px-2.5 py-2 border border-neutral-300"
               />
@@ -317,11 +367,20 @@ function ProductsContent() {
 
           <div className="space-y-2 pt-2 border-t border-neutral-200">
             <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={inStockOnly} onChange={(e) => { setInStockOnly(e.target.checked); setPage(0); }} />
+              <input type="checkbox" checked={inStockOnly} onChange={(e) => { setInStockOnly(e.target.checked); setPage(0); clearPageFromUrlIfPresent(); }} />
               <span>Còn hàng</span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={preorder} onChange={(e) => { setPreorder(e.target.checked); setPage(0); }} />
+              <input
+                type="checkbox"
+                checked={preorder}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setPreorder(checked);
+                  setPage(0);
+                  syncUrl({ preorder: checked, page: 0 });
+                }}
+              />
               <span>Sắp về (Pre-order)</span>
             </label>
           </div>

@@ -574,12 +574,23 @@ public class CatalogService {
     }
 
     public CatalogDtos.ProductDetailResponse toDetail(Product p) {
+        List<ProductVariant> activeVariants = p.getVariants().stream()
+                .filter(v -> Boolean.TRUE.equals(v.getActive()))
+                .toList();
+        if (activeVariants.isEmpty()) {
+            activeVariants = p.getVariants();
+        }
+        BigDecimal minP = activeVariants.stream().map(ProductVariant::getPrice).min(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
+        BigDecimal maxP = activeVariants.stream().map(ProductVariant::getPrice).max(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
+        int totalStock = activeVariants.stream().mapToInt(ProductVariant::getAvailableStock).sum();
+
         return new CatalogDtos.ProductDetailResponse(
                 p.getId(), p.getSlug(), p.getName(), p.getProductType(),
                 CatalogDtos.SetResponse.from(p.getTcgSet()),
                 p.getShortDescription(), p.getDescription(), p.getBaseImageUrl(),
                 p.getActive(), p.getFeatured(), p.getPreorder(), p.getExpectedReleaseDate(),
                 p.getPackCount(), p.getSoldCount(), p.getRatingAvg(), p.getReviewCount(),
+                minP, maxP, totalStock,
                 CatalogDtos.CardMetadataResponse.from(p.getCardMetadata()),
                 p.getVariants().stream().map(CatalogDtos.VariantResponse::from).toList(),
                 p.getImages().stream().map(CatalogDtos.ProductImageResponse::from).toList()

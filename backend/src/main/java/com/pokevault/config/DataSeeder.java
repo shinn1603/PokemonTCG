@@ -190,7 +190,7 @@ public class DataSeeder implements CommandLineRunner {
         // ACCESSORIES
         Product sleeveUltra = createAccessory("dragon-shield-matte-sleeves-100", "Bọc Bài Dragon Shield Matte Sleeves (100 cái)",
                 "Bọc bài tiêu chuẩn giải đấu thế giới, mặt nhám chống trượt, bảo vệ mép thẻ tối ưu.",
-                "https://images.pokemontcg.io/sv3pt5/symbol.png", false, 150,
+                "/images/accessories/sleeves.svg", false, 150,
                 List.of(
                         variant("ACC-DS-MATTE-BLK", "NA", "NA", "NEW", null, null, null, 280_000, 320_000, 45),
                         variant("ACC-DS-MATTE-CLR", "NA", "NA", "NEW", null, null, null, 280_000, 320_000, 30)
@@ -198,14 +198,14 @@ public class DataSeeder implements CommandLineRunner {
 
         Product toploaderPack = createAccessory("ultra-pro-toploader-35pt-25pcs", "Bộ 25 Toploader Ultra PRO 35pt + 100 Penny Sleeves",
                 "Combo bảo vệ thẻ hiếm khỏi cong vênh, trầy xước và bụi bẩn chuẩn collector.",
-                "https://images.pokemontcg.io/swsh12pt5/symbol.png", false, 210,
+                "/images/accessories/toploader.svg", false, 210,
                 List.of(
                         variant("ACC-UP-TOPLOADER-25", "NA", "NA", "NEW", null, null, null, 135_000, 165_000, 60)
                 ));
 
         Product binder9Pocket = createAccessory("vaultx-9-pocket-zip-binder", "Album Đựng Thẻ Vault X 9-Pocket Zip Binder (360 ngăn)",
                 "Album khóa kéo chống bụi, ngăn nhét ngang (side-loading) không chứa acid/PVC làm ố thẻ.",
-                "https://images.pokemontcg.io/swsh7/symbol.png", true, 78,
+                "/images/accessories/binder.svg", true, 78,
                 List.of(
                         variant("ACC-VAULTX-9P-BLK", "NA", "NA", "NEW", null, null, null, 690_000, 790_000, 18)
                 ));
@@ -431,6 +431,28 @@ public class DataSeeder implements CommandLineRunner {
                             variant("SEAL-SWSH7-PACK-EN", "EN", "SEALED", "SEALED", null, null, null, 420_000, 460_000, 24)
                     ));
         }
+
+        syncLegacySeededData();
+    }
+
+    private void syncLegacySeededData() {
+        Long reviewTotal = em.createQuery("SELECT COUNT(r) FROM ProductReview r", Long.class).getSingleResult();
+        if (reviewTotal == 0L) {
+            em.createQuery("UPDATE Product p SET p.reviewCount = 0, p.ratingAvg = 0 WHERE p.reviewCount > 0")
+                    .executeUpdate();
+        }
+
+        java.util.Map<String, String> accessorySvgs = java.util.Map.of(
+                "dragon-shield-matte-sleeves-100", "/images/accessories/sleeves.svg",
+                "ultra-pro-toploader-35pt-25pcs", "/images/accessories/toploader.svg",
+                "vaultx-9-pocket-zip-binder", "/images/accessories/binder.svg"
+        );
+        accessorySvgs.forEach((slug, svgPath) -> productRepository.findBySlug(slug).ifPresent(p -> {
+            if (p.getBaseImageUrl() != null && p.getBaseImageUrl().endsWith("symbol.png")) {
+                p.setBaseImageUrl(svgPath);
+                productRepository.save(p);
+            }
+        }));
     }
 
     private User createUser(String email, String rawPass, String name, String phone, RoleName role) {
@@ -489,8 +511,8 @@ public class DataSeeder implements CommandLineRunner {
         p.setBaseImageUrl(img);
         p.setFeatured(featured);
         p.setSoldCount(sold);
-        p.setRatingAvg(BigDecimal.valueOf(4.90));
-        p.setReviewCount(Math.max(2, sold / 4));
+        p.setRatingAvg(BigDecimal.ZERO);
+        p.setReviewCount(0);
 
         CardMetadata m = new CardMetadata();
         m.setProduct(p);
@@ -528,8 +550,8 @@ public class DataSeeder implements CommandLineRunner {
         p.setBaseImageUrl(img);
         p.setFeatured(featured);
         p.setSoldCount(sold);
-        p.setRatingAvg(BigDecimal.valueOf(5.00));
-        p.setReviewCount(3);
+        p.setRatingAvg(BigDecimal.ZERO);
+        p.setReviewCount(0);
 
         CardMetadata m = new CardMetadata();
         m.setProduct(p);
@@ -568,8 +590,8 @@ public class DataSeeder implements CommandLineRunner {
         p.setExpectedReleaseDate(expectedRelease);
         p.setPackCount(packCount);
         p.setSoldCount(sold);
-        p.setRatingAvg(BigDecimal.valueOf(4.85));
-        p.setReviewCount(Math.max(3, sold / 5));
+        p.setRatingAvg(BigDecimal.ZERO);
+        p.setReviewCount(0);
         for (ProductVariant v : variants) {
             v.setProduct(p);
             p.getVariants().add(v);
@@ -587,8 +609,8 @@ public class DataSeeder implements CommandLineRunner {
         p.setBaseImageUrl(img);
         p.setFeatured(featured);
         p.setSoldCount(sold);
-        p.setRatingAvg(BigDecimal.valueOf(4.95));
-        p.setReviewCount(12);
+        p.setRatingAvg(BigDecimal.ZERO);
+        p.setReviewCount(0);
         for (ProductVariant v : variants) {
             v.setProduct(p);
             p.getVariants().add(v);

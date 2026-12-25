@@ -25,6 +25,13 @@ const IMAGE_TYPE_LABEL: Record<string, string> = {
   PACKAGING: "Đóng gói"
 };
 
+const PACKING_NOTE_BY_TYPE: Record<ProductDetail["productType"], string> = {
+  SINGLE: "Thẻ lẻ được bọc sleeve, đặt trong toploader 35pt, cố định bìa cứng hai mặt và bọc chống sốc trước khi giao.",
+  GRADED: "Slab được bọc túi chống trầy, đệm xốp hơi nhiều lớp và đóng hộp cứng riêng có tem niêm phong khi vận chuyển.",
+  SEALED: "Hộp và gói bài giữ nguyên seal nhà máy, bọc chống sốc và đóng thùng carton cứng bảo vệ góc hộp.",
+  ACCESSORY: "Phụ kiện nguyên hộp hoặc bao bì gốc, đệm chống sốc và đóng thùng carton cứng trước khi bàn giao đơn vị vận chuyển."
+};
+
 interface ReviewItem {
   id: number;
   userName: string;
@@ -46,6 +53,7 @@ export default function ProductDetailPage() {
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [wishlisted, setWishlisted] = useState(false);
   const [activeImageUrl, setActiveImageUrl] = useState<string>("");
+  const [copiedLink, setCopiedLink] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detailTab, setDetailTab] = useState<"desc" | "specs" | "reviews">("desc");
 
@@ -92,13 +100,30 @@ export default function ProductDetailPage() {
     }
   };
 
-  const handleShare = (platform: "fb" | "x" | "copy") => {
+  const handleShare = async (platform: "fb" | "x" | "copy") => {
     if (typeof window === "undefined") return;
     const url = window.location.href;
     const text = `${product?.name} - PokéVault`;
     if (platform === "copy") {
-      navigator.clipboard?.writeText(url);
-      toast("Đã sao chép liên kết.");
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          throw new Error("Clipboard API unavailable");
+        }
+      } catch {
+        const input = document.createElement("textarea");
+        input.value = url;
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        document.body.removeChild(input);
+      }
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+      toast("Đã sao chép liên kết sản phẩm.", "success");
     } else if (platform === "fb") {
       window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, "_blank");
     } else {
@@ -121,6 +146,9 @@ export default function ProductDetailPage() {
   }
 
   const outOfStock = !selectedVariant || selectedVariant.availableStock <= 0;
+  const actualReviewCount = reviews.length;
+  const actualRatingAvg =
+    actualReviewCount > 0 ? reviews.reduce((s, r) => s + r.rating, 0) / actualReviewCount : null;
 
   const gallery = (() => {
     const seen = new Set<string>();
@@ -208,10 +236,14 @@ export default function ProductDetailPage() {
             </div>
             <h1 className="text-2xl font-semibold text-black leading-snug">{product.name}</h1>
             <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-500 pt-1">
-              <span className="flex items-center gap-1 text-black font-medium">
-                <Star className="w-3.5 h-3.5 fill-black text-black" />
-                {Number(product.ratingAvg || 5).toFixed(1)} ({product.reviewCount} đánh giá)
-              </span>
+              {actualReviewCount > 0 && actualRatingAvg !== null ? (
+                <span className="flex items-center gap-1 text-black font-medium">
+                  <Star className="w-3.5 h-3.5 fill-black text-black" />
+                  {actualRatingAvg.toFixed(1)} ({actualReviewCount} đánh giá)
+                </span>
+              ) : (
+                <span>Chưa có đánh giá</span>
+              )}
               <span>|</span>
               <span>Đã bán {product.soldCount}</span>
               {selectedVariant && (
@@ -328,14 +360,23 @@ export default function ProductDetailPage() {
               <span className="text-neutral-300">/</span>
               <button onClick={() => handleShare("x")} className="hover:text-black">X</button>
               <span className="text-neutral-300">/</span>
-              <button onClick={() => handleShare("copy")} className="hover:text-black">Sao chép link</button>
+              <button onClick={() => handleShare("copy")} className="cursor-pointer inline-flex items-center gap-1 hover:text-black">
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-black" />
+                    <span className="font-medium text-black">Đã sao chép</span>
+                  </>
+                ) : (
+                  "Sao chép link"
+                )}
+              </button>
             </div>
           </div>
 
           {/* Packing standard note */}
           <div className="p-4 bg-[#FAFAFA] border border-neutral-200 text-xs text-neutral-600 space-y-1">
             <div className="font-semibold text-black">Quy cách đóng gói</div>
-            <p>Thẻ lẻ được bọc sleeve, đặt trong toploader 35pt, cố định bìa cứng hai mặt và bọc chống sốc trước khi giao.</p>
+            <p>{PACKING_NOTE_BY_TYPE[product.productType]}</p>
           </div>
         </div>
       </div>

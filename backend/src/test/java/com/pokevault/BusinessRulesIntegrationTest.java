@@ -400,6 +400,28 @@ class BusinessRulesIntegrationTest {
         assertTrue(Boolean.TRUE.equals(afterDelete.get(0).isDefault()));
     }
 
+    @Test
+    void testCompareProductsIncludesComputedMinPrice() {
+        ProductVariant booster = variantRepository.findBySku("SEAL-SV8-PACK-EN").orElseThrow();
+        ProductVariant binder = variantRepository.findBySku("ACC-VAULTX-9P-BLK").orElseThrow();
+        Long boosterProductId = booster.getProduct().getId();
+        Long binderProductId = binder.getProduct().getId();
+
+        List<CatalogDtos.ProductDetailResponse> compared = catalogService.compareProducts(List.of(boosterProductId, binderProductId));
+        assertEquals(2, compared.size());
+
+        for (CatalogDtos.ProductDetailResponse p : compared) {
+            assertNotNull(p.minPrice());
+            assertTrue(p.minPrice().compareTo(BigDecimal.ZERO) > 0);
+            BigDecimal expectedMin = p.variants().stream()
+                    .filter(v -> Boolean.TRUE.equals(v.active()))
+                    .map(CatalogDtos.VariantResponse::price)
+                    .min(BigDecimal::compareTo)
+                    .orElse(BigDecimal.ZERO);
+            assertEquals(0, expectedMin.compareTo(p.minPrice()));
+        }
+    }
+
     private User registerFreshCustomer(String prefix) {
         String email = prefix + "-" + UUID.randomUUID().toString().substring(0, 6) + "@test.vn";
         AuthDtos.AuthResponse res = authService.register(new AuthDtos.RegisterRequest(email, "Secret123!", "Test " + prefix, "0909123456"));

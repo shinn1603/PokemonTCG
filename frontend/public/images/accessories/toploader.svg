@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <rect width="400" height="400" fill="#FAFAFA"/>
+  <rect x="28" y="28" width="344" height="344" fill="none" stroke="#E5E5E5" stroke-width="1"/>
+  <!-- Stacked penny sleeve sheet behind -->
+  <g transform="translate(206, 114) rotate(7)">
+    <rect x="0" y="0" width="108" height="154" fill="#FFFFFF" stroke="#A3A3A3" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="54" y="82" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="8" letter-spacing="1.5" fill="#737373">100</text>
+    <text x="54" y="96" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="7" letter-spacing="1.2" fill="#A3A3A3">SLEEVES</text>
+  </g>
+  <!-- Rigid Toploader frame shadow -->
+  <rect x="108" y="82" width="166" height="228" fill="#E5E5E5"/>
+  <!-- Rigid Toploader frame -->
+  <rect x="98" y="72" width="166" height="228" fill="#FFFFFF" stroke="#111111" stroke-width="2.5"/>
+  <!-- Inner thick acrylic rim -->
+  <rect x="108" y="80" width="146" height="212" fill="#FAFAFA" stroke="#D4D4D4" stroke-width="1.5"/>
+  <!-- Opening slot indicator at top -->
+  <line x1="108" y1="80" x2="254" y2="80" stroke="#111111" stroke-width="2"/>
+  <line x1="118" y1="86" x2="244" y2="86" stroke="#A3A3A3" stroke-width="1"/>
+  <!-- Diagonal subtle glare lines -->
+  <line x1="118" y1="112" x2="180" y2="174" stroke="#E5E5E5" stroke-width="4"/>
+  <line x1="118" y1="130" x2="162" y2="174" stroke="#E5E5E5" stroke-width="2"/>
+  <!-- Minimalist card placeholder inside -->
+  <rect x="128" y="108" width="106" height="152" fill="#FFFFFF" stroke="#111111" stroke-width="1"/>
+  <rect x="138" y="118" width="86" height="62" fill="#F5F5F5" stroke="#D4D4D4" stroke-width="1"/>
+  <text x="181" y="212" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5" fill="#111111">35PT</text>
+  <text x="181" y="230" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="8" font-weight="600" letter-spacing="1.8" fill="#5C5C5C">25 TOPLOADERS</text>
+  <!-- Bottom minimal caption -->
+  <text x="200" y="346" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="10" font-weight="500" letter-spacing="2" fill="#5C5C5C">ULTRA PRO · RIGID PROTECTION</text>
+</svg>

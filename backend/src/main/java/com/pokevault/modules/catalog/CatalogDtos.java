@@ -128,6 +128,9 @@ public final class CatalogDtos {
             Integer soldCount,
             BigDecimal ratingAvg,
             Integer reviewCount,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Integer totalAvailableStock,
             CardMetadataResponse cardMetadata,
             List<VariantResponse> variants,
             List<ProductImageResponse> images

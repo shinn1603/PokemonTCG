@@ -15,6 +15,11 @@ interface PromotionsTabProps {
 
 const toInputDateTime = (iso?: string) => (iso ? iso.slice(0, 16) : "");
 
+const toLocalDateTimeInput = (d: Date) => {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 export default function PromotionsTab({ vouchers, products, onReloadVouchers }: PromotionsTabProps) {
   const { toast } = useApp();
   const [subTab, setSubTab] = useState<"vouchers" | "flashsales">("vouchers");
@@ -27,15 +32,15 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
     code: "", title: "", description: "", voucherType: "FIXED_AMOUNT",
     scopeType: "ALL", scopeValue: "", discountValue: 50000, maxDiscountAmount: "",
     minOrderAmount: 500000, usageLimit: 100, perUserLimit: 2,
-    startDate: now.toISOString().slice(0, 16),
-    endDate: nextMonth.toISOString().slice(0, 16)
+    startDate: toLocalDateTimeInput(now),
+    endDate: toLocalDateTimeInput(nextMonth)
   });
 
   const [fsForm, setFsForm] = useState({
     name: "",
     description: "",
-    startTime: now.toISOString().slice(0, 16),
-    endTime: new Date(now.getTime() + 2 * 86400000).toISOString().slice(0, 16)
+    startTime: toLocalDateTimeInput(now),
+    endTime: toLocalDateTimeInput(new Date(now.getTime() + 2 * 86400000))
   });
   const [fsItems, setFsItems] = useState<{ variantId: string; salePrice: number; totalQuota: number; maxPerUser: number }[]>([]);
 
@@ -48,6 +53,10 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
   }, []);
 
   useEffect(() => {
+    loadFlashSales();
+  }, [loadFlashSales]);
+
+  useEffect(() => {
     if (subTab === "flashsales") loadFlashSales();
   }, [subTab, loadFlashSales]);
 
@@ -57,8 +66,8 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
       code: "", title: "", description: "", voucherType: "FIXED_AMOUNT",
       scopeType: "ALL", scopeValue: "", discountValue: 50000, maxDiscountAmount: "",
       minOrderAmount: 500000, usageLimit: 100, perUserLimit: 2,
-      startDate: new Date().toISOString().slice(0, 16),
-      endDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16)
+      startDate: toLocalDateTimeInput(new Date()),
+      endDate: toLocalDateTimeInput(new Date(Date.now() + 30 * 86400000))
     });
   };
 

@@ -38,6 +38,9 @@ export default function CheckoutPage() {
 
   const directItemsRef = useRef<DirectItem[] | null>(null);
   directItemsRef.current = directItems;
+  const createdOrderRef = useRef<OrderRecord | null>(null);
+  createdOrderRef.current = createdOrder;
+  const initializedUserIdRef = useRef<number | null>(null);
 
   const loadPreview = useCallback(async (
     prov: string,
@@ -47,6 +50,7 @@ export default function CheckoutPage() {
     pts: number,
     overrideDirect?: DirectItem[] | null
   ) => {
+    if (createdOrderRef.current) return false;
     setPromoError(null);
     const itemsToSend = overrideDirect !== undefined ? overrideDirect : directItemsRef.current;
     try {
@@ -62,8 +66,8 @@ export default function CheckoutPage() {
         })
       });
       setPreview(res.data);
-      if (!res.data.codAllowed && paymentMethod === "COD") {
-        setPaymentMethod("VIETQR");
+      if (!res.data.codAllowed) {
+        setPaymentMethod((prev) => (prev === "COD" ? "VIETQR" : prev));
       }
       return true;
     } catch (e: unknown) {
@@ -72,10 +76,16 @@ export default function CheckoutPage() {
       toast(msg, "error");
       return false;
     }
-  }, [paymentMethod, toast]);
+  }, [toast]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      initializedUserIdRef.current = null;
+      return;
+    }
+    if (createdOrderRef.current || initializedUserIdRef.current === user.id) return;
+    initializedUserIdRef.current = user.id;
+
     setReceiverName(user.fullName);
     setReceiverPhone(user.phone || "");
 
@@ -171,6 +181,7 @@ export default function CheckoutPage() {
       });
       sessionStorage.removeItem("pv_checkout_direct_items");
       setDirectItems(null);
+      createdOrderRef.current = res.data;
       setCreatedOrder(res.data);
       await refreshCart();
       await refreshUser();

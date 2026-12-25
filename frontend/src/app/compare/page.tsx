@@ -70,11 +70,19 @@ export default function ComparePage() {
             <tbody className="divide-y divide-neutral-200 text-xs">
               <tr>
                 <td className="p-4 font-medium text-neutral-600">Giá từ</td>
-                {items.map((p) => (
-                  <td key={p.id} className="p-4 font-bold text-black text-sm text-center border-l border-neutral-200">
-                    {formatVnd(p.minPrice)}
-                  </td>
-                ))}
+                {items.map((p) => {
+                  const minPrice =
+                    p.minPrice && p.minPrice > 0
+                      ? p.minPrice
+                      : p.variants.length > 0
+                      ? Math.min(...p.variants.map((v) => v.price))
+                      : 0;
+                  return (
+                    <td key={p.id} className="p-4 font-bold text-black text-sm text-center border-l border-neutral-200">
+                      {formatVnd(minPrice)}
+                    </td>
+                  );
+                })}
               </tr>
               <tr>
                 <td className="p-4 font-medium text-neutral-600">Danh mục</td>
