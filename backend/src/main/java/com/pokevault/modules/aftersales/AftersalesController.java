@@ -48,6 +48,12 @@ public class AftersalesController {
         return ApiResponse.ok(aftersalesService.listProductReviews(productId));
     }
 
+    @GetMapping("/api/v1/reviews/my")
+    public ApiResponse<List<AftersalesService.ReviewResponse>> myReviews(
+            @AuthenticationPrincipal CustomUserDetails user) {
+        return ApiResponse.ok(aftersalesService.listMyReviews(user.getId()));
+    }
+
     @PostMapping("/api/v1/reviews")
     public ApiResponse<AftersalesService.ReviewResponse> submitReview(
             @AuthenticationPrincipal CustomUserDetails user,

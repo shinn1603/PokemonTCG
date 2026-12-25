@@ -7,6 +7,11 @@ export function getAccessToken(): string | null {
   return localStorage.getItem("pv_access_token");
 }
 
+export function getRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("pv_refresh_token");
+}
+
 export function setAuthTokens(accessToken: string, refreshToken: string) {
   if (typeof window === "undefined") return;
   localStorage.setItem("pv_access_token", accessToken);
@@ -19,7 +24,39 @@ export function clearAuthTokens() {
   localStorage.removeItem("pv_refresh_token");
 }
 
-export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefreshAccessToken(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return false;
+
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken }),
+        cache: "no-store"
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json.data?.accessToken && json.data?.refreshToken) {
+        setAuthTokens(json.data.accessToken, json.data.refreshToken);
+        return true;
+      }
+      clearAuthTokens();
+      return false;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+export async function apiFetch<T>(path: string, options: RequestInit = {}, _retried = false): Promise<ApiResponse<T>> {
   const token = getAccessToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -38,6 +75,19 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     });
   } catch {
     throw new Error(`Không kết nối được server (${API_BASE}). Vui lòng kiểm tra Backend đã bật chưa.`);
+  }
+
+  if (
+    res.status === 401 &&
+    !_retried &&
+    !path.startsWith("/api/v1/auth/login") &&
+    !path.startsWith("/api/v1/auth/refresh") &&
+    getRefreshToken()
+  ) {
+    const refreshed = await tryRefreshAccessToken();
+    if (refreshed) {
+      return apiFetch<T>(path, options, true);
+    }
   }
 
   const payload = await res.json().catch(() => ({

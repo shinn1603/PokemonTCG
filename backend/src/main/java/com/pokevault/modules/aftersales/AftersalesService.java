@@ -296,6 +296,12 @@ public class AftersalesService {
     }
 
     @Transactional(readOnly = true)
+    public List<ReviewResponse> listMyReviews(Long userId) {
+        return reviewRepository.findByUserIdOrderByCreatedAtDesc(userId)
+                .stream().map(this::toReviewResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<AdminReviewResponse> listAllReviewsForAdmin() {
         return reviewRepository.findAllByOrderByCreatedAtDesc().stream()
                 .map(r -> new AdminReviewResponse(

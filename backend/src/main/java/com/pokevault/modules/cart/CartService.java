@@ -139,6 +139,17 @@ public class CartService {
     }
 
     @Transactional
+    public void removePurchasedVariants(Long userId, List<Long> variantIds) {
+        if (variantIds == null || variantIds.isEmpty()) return;
+        cartRepository.findByUserId(userId).ifPresent(cart -> {
+            boolean removed = cart.getItems().removeIf(i -> variantIds.contains(i.getVariant().getId()));
+            if (removed) {
+                cartRepository.save(cart);
+            }
+        });
+    }
+
+    @Transactional
     public Cart getOrCreateCart(Long userId) {
         return cartRepository.findByUserId(userId).orElseGet(() -> {
             User user = userRepository.findById(userId)

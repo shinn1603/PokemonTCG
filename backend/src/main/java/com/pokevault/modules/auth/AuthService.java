@@ -197,7 +197,17 @@ public class AuthService {
     public void deleteAddress(Long userId, Long addressId) {
         UserAddress addr = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy địa chỉ"));
+        boolean wasDefault = Boolean.TRUE.equals(addr.getIsDefault());
         addressRepository.delete(addr);
+        addressRepository.flush();
+        if (wasDefault) {
+            List<UserAddress> remaining = addressRepository.findByUserIdOrderByIsDefaultDescUpdatedAtDesc(userId);
+            if (!remaining.isEmpty()) {
+                UserAddress nextDefault = remaining.get(0);
+                nextDefault.setIsDefault(true);
+                addressRepository.save(nextDefault);
+            }
+        }
     }
 
     public User getUserEntity(Long userId) {

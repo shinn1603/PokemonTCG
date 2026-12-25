@@ -13,10 +13,17 @@ import {
   Check
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { ProductDetail, ProductVariant } from "@/lib/types";
+import { ProductDetail, ProductSummary, ProductVariant } from "@/lib/types";
 import { formatDateTime, formatVnd, PRODUCT_TYPE_LABEL } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 import SlidingTabs from "@/components/SlidingTabs";
+
+const IMAGE_TYPE_LABEL: Record<string, string> = {
+  STOCK_ART: "Ảnh mẫu",
+  REAL_FRONT: "Mặt trước",
+  REAL_BACK: "Mặt sau",
+  PACKAGING: "Đóng gói"
+};
 
 interface ReviewItem {
   id: number;
@@ -38,6 +45,7 @@ export default function ProductDetailPage() {
   const [qty, setQty] = useState(1);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [wishlisted, setWishlisted] = useState(false);
+  const [activeImageUrl, setActiveImageUrl] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [detailTab, setDetailTab] = useState<"desc" | "specs" | "reviews">("desc");
 
@@ -47,6 +55,7 @@ export default function ProductDetailPage() {
     apiFetch<ProductDetail>(`/api/v1/catalog/products/${slug}`)
       .then((res) => {
         setProduct(res.data);
+        setActiveImageUrl(res.data.baseImageUrl || res.data.images?.[0]?.url || "https://images.pokemontcg.io/sv3pt5/symbol.png");
         const firstAvail = res.data.variants.find((v) => v.availableStock > 0) || res.data.variants[0] || null;
         setSelectedVariant(firstAvail);
         return apiFetch<ReviewItem[]>(`/api/v1/reviews/product/${res.data.id}`);
@@ -55,6 +64,18 @@ export default function ProductDetailPage() {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [slug]);
+
+  useEffect(() => {
+    if (!user || !product) {
+      setWishlisted(false);
+      return;
+    }
+    apiFetch<ProductSummary[]>("/api/v1/catalog/wishlist")
+      .then((res) => {
+        setWishlisted((res.data || []).some((p) => p.id === product.id));
+      })
+      .catch(() => {});
+  }, [user, product]);
 
   const handleToggleWishlist = async () => {
     if (!user) {
@@ -101,6 +122,24 @@ export default function ProductDetailPage() {
 
   const outOfStock = !selectedVariant || selectedVariant.availableStock <= 0;
 
+  const gallery = (() => {
+    const seen = new Set<string>();
+    const list: { url: string; label: string }[] = [];
+    if (product.baseImageUrl) {
+      seen.add(product.baseImageUrl);
+      list.push({ url: product.baseImageUrl, label: "Ảnh chính" });
+    }
+    for (const img of product.images || []) {
+      if (img.url && !seen.has(img.url)) {
+        seen.add(img.url);
+        list.push({ url: img.url, label: IMAGE_TYPE_LABEL[img.imageType] || "Ảnh" });
+      }
+    }
+    return list;
+  })();
+
+  const displayedImg = activeImageUrl || gallery[0]?.url || "https://images.pokemontcg.io/sv3pt5/symbol.png";
+
   return (
     <div className="max-w-[1280px] mx-auto px-4 py-8 space-y-12">
       {/* Breadcrumb */}
@@ -114,27 +153,50 @@ export default function ProductDetailPage() {
 
       {/* Main Two-Column Product Block */}
       <div className="grid lg:grid-cols-2 gap-10 items-start">
-        <div className="bg-[#FAFAFA] border border-neutral-200 aspect-square flex flex-col items-center justify-center p-10 relative">
-          {product.preorder && (
-            <span className="absolute top-4 left-4 px-2.5 py-1 bg-black text-white text-[11px] font-medium">
-              Sắp về {product.expectedReleaseDate ? `· ${product.expectedReleaseDate}` : ""}
-            </span>
-          )}
-          <img
-            src={product.baseImageUrl || "https://images.pokemontcg.io/sv3pt5/symbol.png"}
-            alt={product.name}
-            className="max-h-[420px] max-w-full object-contain"
-          />
-          {selectedVariant?.certVerifyUrl && (
-            <a
-              href={selectedVariant.certVerifyUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-6 inline-flex items-center gap-1.5 px-3.5 py-2 border border-neutral-300 bg-white text-black text-xs font-medium hover:border-black"
-            >
-              Tra cứu chứng nhận {selectedVariant.gradingCompany} #{selectedVariant.certNumber}
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+        <div className="space-y-3">
+          <div className="bg-[#FAFAFA] border border-neutral-200 aspect-square flex flex-col items-center justify-center p-10 relative">
+            {product.preorder && (
+              <span className="absolute top-4 left-4 px-2.5 py-1 bg-black text-white text-[11px] font-medium">
+                Sắp về {product.expectedReleaseDate ? `· ${product.expectedReleaseDate}` : ""}
+              </span>
+            )}
+            <img
+              src={displayedImg}
+              alt={product.name}
+              className="max-h-[420px] max-w-full object-contain transition-opacity duration-200"
+            />
+            {selectedVariant?.certVerifyUrl && (
+              <a
+                href={selectedVariant.certVerifyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-6 inline-flex items-center gap-1.5 px-3.5 py-2 border border-neutral-300 bg-white text-black text-xs font-medium hover:border-black"
+              >
+                Tra cứu chứng nhận {selectedVariant.gradingCompany} #{selectedVariant.certNumber}
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+          </div>
+
+          {gallery.length > 1 && (
+            <div className="flex flex-wrap gap-2">
+              {gallery.map((item) => {
+                const active = item.url === displayedImg;
+                return (
+                  <button
+                    key={item.url}
+                    type="button"
+                    onClick={() => setActiveImageUrl(item.url)}
+                    className={`p-1.5 border bg-[#FAFAFA] cursor-pointer transition-colors duration-150 ${
+                      active ? "border-black" : "border-neutral-200 hover:border-neutral-400"
+                    }`}
+                    title={item.label}
+                  >
+                    <img src={item.url} alt={item.label} className="w-16 h-16 object-contain" />
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
 

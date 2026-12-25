@@ -259,9 +259,12 @@ public class OrderService {
         }
         paymentTxRepository.save(tx);
 
-        // Clear cart if placed from cart
+        // Clear cart if placed from cart, or remove only purchased variants when splitting cart
         if (req.directItems() == null || req.directItems().isEmpty()) {
             cartService.clearCart(userId);
+        } else {
+            List<Long> purchasedVariantIds = order.getItems().stream().map(OrderItem::getVariantId).toList();
+            cartService.removePurchasedVariants(userId, purchasedVariantIds);
         }
 
         emailService.sendOrderStatusEmail(user.getEmail(), order.getOrderCode(),

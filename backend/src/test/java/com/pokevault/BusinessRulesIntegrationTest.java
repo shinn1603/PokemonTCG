@@ -7,6 +7,7 @@ import com.pokevault.modules.auth.AuthDtos;
 import com.pokevault.modules.auth.AuthService;
 import com.pokevault.modules.auth.User;
 import com.pokevault.modules.auth.UserRepository;
+import com.pokevault.modules.cart.CartService;
 import com.pokevault.modules.catalog.CatalogDtos;
 import com.pokevault.modules.catalog.CatalogService;
 import com.pokevault.modules.catalog.Product;
@@ -54,6 +55,7 @@ class BusinessRulesIntegrationTest {
     @Autowired private ProductRepository productRepository;
     @Autowired private InventoryLogRepository inventoryLogRepository;
     @Autowired private PromotionService promotionService;
+    @Autowired private CartService cartService;
 
     @Test
     void testOversellProtectionOnRarePsa10Slab() {
@@ -365,6 +367,37 @@ class BusinessRulesIntegrationTest {
         AftersalesService.AdminReviewResponse hidden = aftersalesService.moderateReview(rev.id(), "HIDDEN");
         assertEquals("HIDDEN", hidden.status());
         assertEquals(0, productRepository.findById(binder.getProduct().getId()).orElseThrow().getReviewCount());
+    }
+
+    @Test
+    void testPartialDirectCheckoutRemovesOnlyPurchasedCartItemsAndAddressDefaultPromotion() {
+        User u = registerFreshCustomer("p2flow");
+
+        // 1. Add 2 variants to cart, checkout only the first via directItems -> second remains in cart
+        ProductVariant item1 = variantRepository.findBySku("ACC-DS-MATTE-BLK").orElseThrow();
+        ProductVariant item2 = variantRepository.findBySku("ACC-DS-MATTE-CLR").orElseThrow();
+        cartService.addItem(u.getId(), new CartService.AddCartItemRequest(item1.getId(), 1));
+        cartService.addItem(u.getId(), new CartService.AddCartItemRequest(item2.getId(), 2));
+        assertEquals(2, cartService.getCart(u.getId()).items().size());
+
+        orderService.placeOrder(u.getId(), directOrderReq(item1.getId(), 1, "VIETQR", null, null, 0L));
+        CartService.CartResponse remainingCart = cartService.getCart(u.getId());
+        assertEquals(1, remainingCart.items().size());
+        assertEquals(item2.getId(), remainingCart.items().get(0).variantId());
+
+        // 2. Delete default address -> remaining address automatically promoted to default
+        AuthDtos.AddressResponse a1 = authService.createAddress(u.getId(),
+                new AuthDtos.AddressRequest("User A", "0909111222", "TP. Hồ Chí Minh", "Quận 1", "Bến Nghé", "12 Lê Lợi", true));
+        AuthDtos.AddressResponse a2 = authService.createAddress(u.getId(),
+                new AuthDtos.AddressRequest("User B", "0909333444", "Hà Nội", "Cầu Giấy", "Dịch Vọng", "45 Xuân Thủy", false));
+        assertTrue(Boolean.TRUE.equals(a1.isDefault()));
+        assertFalse(Boolean.TRUE.equals(a2.isDefault()));
+
+        authService.deleteAddress(u.getId(), a1.id());
+        List<AuthDtos.AddressResponse> afterDelete = authService.listAddresses(u.getId());
+        assertEquals(1, afterDelete.size());
+        assertEquals(a2.id(), afterDelete.get(0).id());
+        assertTrue(Boolean.TRUE.equals(afterDelete.get(0).isDefault()));
     }
 
     private User registerFreshCustomer(String prefix) {

@@ -42,4 +42,10 @@ public class CartController {
             @PathVariable Long itemId) {
         return ApiResponse.ok("Đã xóa sản phẩm khỏi giỏ hàng", cartService.removeItem(user.getId(), itemId));
     }
+
+    @DeleteMapping
+    public ApiResponse<CartService.CartResponse> clearCart(@AuthenticationPrincipal CustomUserDetails user) {
+        cartService.clearCart(user.getId());
+        return ApiResponse.ok("Đã xóa toàn bộ giỏ hàng", cartService.getCart(user.getId()));
+    }
 }

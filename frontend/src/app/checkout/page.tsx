@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { QrCode, CheckCircle2, XCircle, AlertCircle } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -8,12 +8,19 @@ import { Address, CheckoutPreview, OrderRecord, Voucher } from "@/lib/types";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 
+interface DirectItem {
+  variantId: number;
+  quantity: number;
+}
+
 export default function CheckoutPage() {
   const { user, refreshCart, refreshUser, toast } = useApp();
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [preview, setPreview] = useState<CheckoutPreview | null>(null);
   const [createdOrder, setCreatedOrder] = useState<OrderRecord | null>(null);
+  const [directItems, setDirectItems] = useState<DirectItem[] | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
 
   const [selectedAddressId, setSelectedAddressId] = useState<number | "NEW">("NEW");
   const [receiverName, setReceiverName] = useState("");
@@ -23,16 +30,30 @@ export default function CheckoutPage() {
   const [shippingMethod, setShippingMethod] = useState("STANDARD");
   const [paymentMethod, setPaymentMethod] = useState("VIETQR");
   const [voucherCode, setVoucherCode] = useState("");
+  const [manualVoucher, setManualVoucher] = useState("");
   const [shippingVoucherCode, setShippingVoucherCode] = useState("");
   const [pointsToUse, setPointsToUse] = useState<number>(0);
   const [customerNote, setCustomerNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const loadPreview = useCallback(async (prov: string, shipMethod: string, vCode: string, sCode: string, pts: number) => {
+  const directItemsRef = useRef<DirectItem[] | null>(null);
+  directItemsRef.current = directItems;
+
+  const loadPreview = useCallback(async (
+    prov: string,
+    shipMethod: string,
+    vCode: string,
+    sCode: string,
+    pts: number,
+    overrideDirect?: DirectItem[] | null
+  ) => {
+    setPromoError(null);
+    const itemsToSend = overrideDirect !== undefined ? overrideDirect : directItemsRef.current;
     try {
       const res = await apiFetch<CheckoutPreview>("/api/v1/orders/preview", {
         method: "POST",
         body: JSON.stringify({
+          directItems: itemsToSend && itemsToSend.length > 0 ? itemsToSend : null,
           province: prov,
           shippingMethod: shipMethod,
           voucherCode: vCode || null,
@@ -44,8 +65,12 @@ export default function CheckoutPage() {
       if (!res.data.codAllowed && paymentMethod === "COD") {
         setPaymentMethod("VIETQR");
       }
+      return true;
     } catch (e: unknown) {
-      toast((e as Error).message, "error");
+      const msg = (e as Error).message;
+      setPromoError(msg);
+      toast(msg, "error");
+      return false;
     }
   }, [paymentMethod, toast]);
 
@@ -54,20 +79,48 @@ export default function CheckoutPage() {
     setReceiverName(user.fullName);
     setReceiverPhone(user.phone || "");
 
+    let initialDirect: DirectItem[] | null = null;
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("mode") === "selected") {
+        try {
+          const raw = sessionStorage.getItem("pv_checkout_direct_items");
+          const parsed = raw ? (JSON.parse(raw) as DirectItem[]) : null;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            initialDirect = parsed;
+            setDirectItems(parsed);
+          }
+        } catch {}
+      } else {
+        sessionStorage.removeItem("pv_checkout_direct_items");
+      }
+    }
+
     Promise.all([
       apiFetch<Address[]>("/api/v1/auth/addresses"),
-      apiFetch<Voucher[]>("/api/v1/vouchers/public")
-    ]).then(([addrRes, vRes]) => {
+      apiFetch<Voucher[]>("/api/v1/vouchers/public"),
+      apiFetch<Voucher[]>("/api/v1/vouchers/my").catch(() => ({ data: [] as Voucher[] }))
+    ]).then(([addrRes, pubRes, myRes]) => {
       const addrs = addrRes.data || [];
       setAddresses(addrs);
-      setVouchers(vRes.data || []);
+
+      const mergedMap = new Map<string, Voucher>();
+      for (const v of myRes.data || []) {
+        mergedMap.set(v.code, { ...v, savedByUser: true });
+      }
+      for (const v of pubRes.data || []) {
+        const existing = mergedMap.get(v.code);
+        mergedMap.set(v.code, existing ? { ...v, savedByUser: true } : v);
+      }
+      setVouchers(Array.from(mergedMap.values()));
+
       const def = addrs.find((a) => a.isDefault) || addrs[0];
       if (def) {
         setSelectedAddressId(def.id);
         setProvince(def.province);
-        loadPreview(def.province, "STANDARD", "", "", 0);
+        loadPreview(def.province, "STANDARD", "", "", 0, initialDirect);
       } else {
-        loadPreview("TP. Hồ Chí Minh", "STANDARD", "", "", 0);
+        loadPreview("TP. Hồ Chí Minh", "STANDARD", "", "", 0, initialDirect);
       }
     }).catch(() => {});
   }, [user, loadPreview]);
@@ -76,14 +129,30 @@ export default function CheckoutPage() {
     ? province
     : addresses.find((a) => a.id === selectedAddressId)?.province || province;
 
+  const applyManualVoucher = async () => {
+    const code = manualVoucher.trim().toUpperCase();
+    if (!code) return;
+    const ok = await loadPreview(activeProvince, shippingMethod, code, shippingVoucherCode, pointsToUse);
+    if (ok) {
+      setVoucherCode(code);
+    }
+  };
+
   const applyPromos = () => {
     loadPreview(activeProvince, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse);
+  };
+
+  const switchToFullCart = () => {
+    sessionStorage.removeItem("pv_checkout_direct_items");
+    setDirectItems(null);
+    loadPreview(activeProvince, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse, null);
   };
 
   const placeOrder = async () => {
     setSubmitting(true);
     try {
       const body = {
+        directItems: directItems && directItems.length > 0 ? directItems : null,
         addressId: selectedAddressId !== "NEW" ? selectedAddressId : null,
         receiverName: selectedAddressId === "NEW" ? receiverName : null,
         receiverPhone: selectedAddressId === "NEW" ? receiverPhone : null,
@@ -100,6 +169,8 @@ export default function CheckoutPage() {
         method: "POST",
         body: JSON.stringify(body)
       });
+      sessionStorage.removeItem("pv_checkout_direct_items");
+      setDirectItems(null);
       setCreatedOrder(res.data);
       await refreshCart();
       await refreshUser();
@@ -194,13 +265,13 @@ export default function CheckoutPage() {
                   <div className="flex gap-2">
                     <button
                       onClick={() => simulatePayment(true)}
-                      className="flex-1 py-2 bg-black hover:bg-neutral-800 text-white font-medium"
+                      className="flex-1 py-2 bg-black hover:bg-neutral-800 text-white font-medium cursor-pointer"
                     >
                       Đã thanh toán
                     </button>
                     <button
                       onClick={() => simulatePayment(false)}
-                      className="flex-1 py-2 border border-neutral-300 bg-white hover:border-black text-black font-medium"
+                      className="flex-1 py-2 border border-neutral-300 bg-white hover:border-black text-black font-medium cursor-pointer"
                     >
                       Thất bại
                     </button>
@@ -234,6 +305,17 @@ export default function CheckoutPage() {
       </div>
 
       <h1 className="text-xl font-semibold text-black mb-6">Thanh toán</h1>
+
+      {directItems && directItems.length > 0 && (
+        <div className="mb-6 p-3.5 border border-neutral-300 bg-[#FAFAFA] text-xs flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Đang thanh toán <strong className="text-black">{directItems.length} sản phẩm đã chọn</strong> từ giỏ hàng (các món khác vẫn giữ lại trong giỏ).
+          </span>
+          <button type="button" onClick={switchToFullCart} className="text-black underline font-medium cursor-pointer">
+            Thanh toán toàn bộ giỏ
+          </button>
+        </div>
+      )}
 
       <div className="grid lg:grid-cols-3 gap-8 items-start">
         <div className="lg:col-span-2 space-y-6">
@@ -285,13 +367,13 @@ export default function CheckoutPage() {
                   value={receiverName}
                   onChange={(e) => setReceiverName(e.target.value)}
                   placeholder="Họ tên người nhận *"
-                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
+                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
                 />
                 <input
                   value={receiverPhone}
                   onChange={(e) => setReceiverPhone(e.target.value)}
                   placeholder="Số điện thoại *"
-                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
+                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
                 />
                 <select
                   value={province}
@@ -299,7 +381,7 @@ export default function CheckoutPage() {
                     setProvince(e.target.value);
                     loadPreview(e.target.value, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse);
                   }}
-                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
+                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
                 >
                   <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
                   <option value="Hà Nội">Hà Nội</option>
@@ -312,7 +394,7 @@ export default function CheckoutPage() {
                   value={fullAddress}
                   onChange={(e) => setFullAddress(e.target.value)}
                   placeholder="Địa chỉ cụ thể *"
-                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
+                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
                 />
               </div>
             )}
@@ -356,12 +438,19 @@ export default function CheckoutPage() {
                 <label className="font-medium text-neutral-700">Mã giảm giá đơn hàng</label>
                 <select
                   value={voucherCode}
-                  onChange={(e) => setVoucherCode(e.target.value)}
-                  className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
+                  onChange={(e) => {
+                    const nextCode = e.target.value;
+                    setVoucherCode(nextCode);
+                    setManualVoucher(nextCode);
+                    loadPreview(activeProvince, shippingMethod, nextCode, shippingVoucherCode, pointsToUse);
+                  }}
+                  className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
                 >
                   <option value="">Không áp dụng</option>
                   {vouchers.filter((v) => v.voucherType !== "FREE_SHIPPING" && v.usableNow).map((v) => (
-                    <option key={v.id} value={v.code}>{v.code} — {v.title}</option>
+                    <option key={v.code} value={v.code}>
+                      {v.savedByUser ? "★ " : ""}{v.code} — {v.title}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -369,16 +458,45 @@ export default function CheckoutPage() {
                 <label className="font-medium text-neutral-700">Mã miễn phí vận chuyển</label>
                 <select
                   value={shippingVoucherCode}
-                  onChange={(e) => setShippingVoucherCode(e.target.value)}
-                  className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none"
+                  onChange={(e) => {
+                    const nextShipCode = e.target.value;
+                    setShippingVoucherCode(nextShipCode);
+                    loadPreview(activeProvince, shippingMethod, voucherCode, nextShipCode, pointsToUse);
+                  }}
+                  className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
                 >
                   <option value="">Không áp dụng</option>
                   {vouchers.filter((v) => v.voucherType === "FREE_SHIPPING" && v.usableNow).map((v) => (
-                    <option key={v.id} value={v.code}>{v.code} — {v.title}</option>
+                    <option key={v.code} value={v.code}>
+                      {v.savedByUser ? "★ " : ""}{v.code} — {v.title}
+                    </option>
                   ))}
                 </select>
               </div>
             </div>
+
+            {/* Manual Voucher Input */}
+            <div className="flex gap-2 text-xs">
+              <input
+                value={manualVoucher}
+                onChange={(e) => setManualVoucher(e.target.value.toUpperCase())}
+                placeholder="Nhập mã giảm giá thủ công (VD: POKE100K)..."
+                className="flex-1 px-3 py-2 border border-neutral-300 bg-white focus:border-black font-mono"
+              />
+              <button
+                type="button"
+                onClick={applyManualVoucher}
+                className="px-4 py-2 border border-black bg-white hover:bg-black hover:text-white text-black font-medium cursor-pointer transition-colors duration-150"
+              >
+                Áp mã
+              </button>
+            </div>
+
+            {promoError && (
+              <div className="p-2.5 border border-red-200 bg-red-50 text-xs text-red-700 flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {promoError}
+              </div>
+            )}
 
             <div className="p-4 bg-[#FAFAFA] border border-neutral-200 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
@@ -400,7 +518,7 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   onClick={applyPromos}
-                  className="px-4 py-2 bg-black hover:bg-neutral-800 text-white font-medium"
+                  className="px-4 py-2 bg-black hover:bg-neutral-800 text-white font-medium cursor-pointer"
                 >
                   Áp dụng
                 </button>
@@ -453,14 +571,14 @@ export default function CheckoutPage() {
               value={customerNote}
               onChange={(e) => setCustomerNote(e.target.value)}
               placeholder="Ghi chú đơn hàng (tùy chọn)"
-              className="w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-xs mt-2"
+              className="w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black text-xs mt-2"
               rows={2}
             />
           </div>
         </div>
 
         {/* Summary */}
-        <div className="bg-[#FAFAFA] border border-neutral-200 p-6 space-y-4 sticky top-24">
+        <div className="bg-[#FAFAFA] border border-neutral-200 p-6 space-y-4 sticky top-28">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-black">Tóm tắt đơn hàng</h2>
           <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
             {(preview?.items || []).map((item) => (
@@ -511,7 +629,7 @@ export default function CheckoutPage() {
           <button
             disabled={submitting || !preview || preview.items.length === 0}
             onClick={placeOrder}
-            className="w-full py-3.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:bg-neutral-300"
+            className="w-full py-3.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:bg-neutral-300 cursor-pointer"
           >
             {submitting ? "Đang xử lý..." : "Đặt hàng"}
           </button>

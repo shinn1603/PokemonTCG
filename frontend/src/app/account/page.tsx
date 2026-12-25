@@ -2,10 +2,10 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { FileText, Star, Trash2, CheckCircle2, QrCode, Clock } from "lucide-react";
+import { FileText, Star, Trash2, CheckCircle2, QrCode, Clock, Copy, Pencil } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { API_BASE, apiFetch, getAccessToken } from "@/lib/api";
-import { Address, OrderRecord, ProductSummary } from "@/lib/types";
+import { Address, OrderRecord, ProductSummary, Voucher } from "@/lib/types";
 import { formatDateTime, formatVnd, ORDER_STATUS_META } from "@/lib/format";
 import ProductCard from "@/components/ProductCard";
 import SlidingTabs from "@/components/SlidingTabs";
@@ -22,14 +22,34 @@ interface ReturnItem {
   createdAt: string;
 }
 
+interface MyReviewItem {
+  id: number;
+  orderItemId: number;
+  rating: number;
+}
+
+type AccountTabId = "orders" | "vouchers" | "addresses" | "returns" | "wishlist" | "profile";
+
+const CANCEL_PRESETS = [
+  "Đổi ý không muốn mua nữa",
+  "Muốn thay đổi địa chỉ / sản phẩm",
+  "Quên áp dụng mã giảm giá",
+  "Tìm thấy giá tốt hơn",
+  "Lý do khác"
+];
+
 export default function AccountPage() {
   const { user, refreshUser, toast } = useApp();
-  const [tab, setTab] = useState<"orders" | "addresses" | "returns" | "wishlist">("orders");
+  const [tab, setTab] = useState<AccountTabId>("orders");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [savedVouchers, setSavedVouchers] = useState<Voucher[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [returns, setReturns] = useState<ReturnItem[]>([]);
   const [wishlist, setWishlist] = useState<ProductSummary[]>([]);
+  const [reviewedOrderItemIds, setReviewedOrderItemIds] = useState<Set<number>>(new Set());
 
+  // Address CRUD state
+  const [editingAddressId, setEditingAddressId] = useState<number | null>(null);
   const [addrForm, setAddrForm] = useState({
     receiverName: "",
     phone: "",
@@ -40,6 +60,19 @@ export default function AccountPage() {
     isDefault: true
   });
 
+  // Profile & Password state
+  const [profileForm, setProfileForm] = useState({ fullName: "", phone: "", avatarUrl: "" });
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [savingPwd, setSavingPwd] = useState(false);
+
+  // Cancel Order Modal state
+  const [cancelTargetOrder, setCancelTargetOrder] = useState<OrderRecord | null>(null);
+  const [cancelPreset, setCancelPreset] = useState(CANCEL_PRESETS[0]);
+  const [cancelCustomReason, setCancelCustomReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+
+  // Return & Review & VietQR modals
   const [returnOrder, setReturnOrder] = useState<OrderRecord | null>(null);
   const [retForm, setRetForm] = useState({
     reasonCode: "DAMAGED_IN_TRANSIT",
@@ -61,22 +94,36 @@ export default function AccountPage() {
   const loadAll = useCallback(async () => {
     if (!user) return;
     try {
-      const [oRes, aRes, rRes, wRes] = await Promise.all([
+      const [oRes, vRes, aRes, rRes, wRes, revRes] = await Promise.all([
         apiFetch<OrderRecord[]>("/api/v1/orders/my"),
+        apiFetch<Voucher[]>("/api/v1/vouchers/my"),
         apiFetch<Address[]>("/api/v1/auth/addresses"),
         apiFetch<ReturnItem[]>("/api/v1/returns/my"),
-        apiFetch<ProductSummary[]>("/api/v1/catalog/wishlist")
+        apiFetch<ProductSummary[]>("/api/v1/catalog/wishlist"),
+        apiFetch<MyReviewItem[]>("/api/v1/reviews/my")
       ]);
       setOrders(oRes.data || []);
+      setSavedVouchers(vRes.data || []);
       setAddresses(aRes.data || []);
       setReturns(rRes.data || []);
       setWishlist(wRes.data || []);
+      setReviewedOrderItemIds(new Set((revRes.data || []).map((x) => x.orderItemId)));
     } catch {}
   }, [user]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (user) {
+      setProfileForm({
+        fullName: user.fullName || "",
+        phone: user.phone || "",
+        avatarUrl: user.avatarUrl || ""
+      });
+    }
+  }, [user]);
 
   const hasPendingPayment = orders.some((o) => o.status === "PENDING_PAYMENT") || Boolean(payOrder);
   useEffect(() => {
@@ -116,18 +163,28 @@ export default function AccountPage() {
     }
   };
 
-  const cancelOrder = async (orderId: number) => {
-    const reason = prompt("Nhập lý do hủy đơn:") || "Thay đổi nhu cầu";
+  const confirmCancelOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTargetOrder) return;
+    const finalReason =
+      cancelPreset === "Lý do khác"
+        ? cancelCustomReason.trim() || "Thay đổi nhu cầu"
+        : cancelPreset;
+    setCancelling(true);
     try {
-      await apiFetch(`/api/v1/orders/${orderId}/cancel`, {
+      await apiFetch(`/api/v1/orders/${cancelTargetOrder.id}/cancel`, {
         method: "POST",
-        body: JSON.stringify({ reason })
+        body: JSON.stringify({ reason: finalReason })
       });
       toast("Đã hủy đơn hàng và hoàn lại ưu đãi đã áp dụng.");
+      setCancelTargetOrder(null);
+      setCancelCustomReason("");
       await loadAll();
       await refreshUser();
-    } catch (e: unknown) {
-      toast((e as Error).message, "error");
+    } catch (err: unknown) {
+      toast((err as Error).message, "error");
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -160,12 +217,57 @@ export default function AccountPage() {
     }
   };
 
+  const resetAddressForm = () => {
+    setEditingAddressId(null);
+    setAddrForm({
+      receiverName: "",
+      phone: "",
+      province: "TP. Hồ Chí Minh",
+      district: "",
+      ward: "",
+      streetAddress: "",
+      isDefault: false
+    });
+  };
+
   const saveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiFetch("/api/v1/auth/addresses", { method: "POST", body: JSON.stringify(addrForm) });
-      toast("Đã thêm địa chỉ.");
-      setAddrForm({ receiverName: "", phone: "", province: "TP. Hồ Chí Minh", district: "", ward: "", streetAddress: "", isDefault: false });
+      if (editingAddressId) {
+        await apiFetch(`/api/v1/auth/addresses/${editingAddressId}`, {
+          method: "PUT",
+          body: JSON.stringify(addrForm)
+        });
+        toast("Đã cập nhật địa chỉ.");
+      } else {
+        await apiFetch("/api/v1/auth/addresses", {
+          method: "POST",
+          body: JSON.stringify(addrForm)
+        });
+        toast("Đã thêm địa chỉ.");
+      }
+      resetAddressForm();
+      loadAll();
+    } catch (err: unknown) {
+      toast((err as Error).message, "error");
+    }
+  };
+
+  const setDefaultAddress = async (a: Address) => {
+    try {
+      await apiFetch(`/api/v1/auth/addresses/${a.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          receiverName: a.receiverName,
+          phone: a.phone,
+          province: a.province,
+          district: a.district,
+          ward: a.ward,
+          streetAddress: a.streetAddress,
+          isDefault: true
+        })
+      });
+      toast("Đã đặt làm địa chỉ mặc định.");
       loadAll();
     } catch (err: unknown) {
       toast((err as Error).message, "error");
@@ -173,9 +275,64 @@ export default function AccountPage() {
   };
 
   const deleteAddress = async (id: number) => {
-    await apiFetch(`/api/v1/auth/addresses/${id}`, { method: "DELETE" });
-    toast("Đã xóa địa chỉ.", "info");
-    loadAll();
+    if (!confirm("Xóa địa chỉ này khỏi sổ địa chỉ?")) return;
+    try {
+      await apiFetch(`/api/v1/auth/addresses/${id}`, { method: "DELETE" });
+      toast("Đã xóa địa chỉ.", "info");
+      if (editingAddressId === id) resetAddressForm();
+      loadAll();
+    } catch (err: unknown) {
+      toast((err as Error).message, "error");
+    }
+  };
+
+  const saveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      await apiFetch("/api/v1/auth/me", {
+        method: "PUT",
+        body: JSON.stringify({
+          fullName: profileForm.fullName.trim(),
+          phone: profileForm.phone.trim(),
+          avatarUrl: profileForm.avatarUrl.trim() || null
+        })
+      });
+      await refreshUser();
+      toast("Đã cập nhật hồ sơ cá nhân.");
+    } catch (err: unknown) {
+      toast((err as Error).message, "error");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const savePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pwdForm.newPassword.length < 6) {
+      toast("Mật khẩu mới phải có ít nhất 6 ký tự.", "error");
+      return;
+    }
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      toast("Xác nhận mật khẩu mới không khớp.", "error");
+      return;
+    }
+    setSavingPwd(true);
+    try {
+      await apiFetch("/api/v1/auth/me/password", {
+        method: "PUT",
+        body: JSON.stringify({
+          currentPassword: pwdForm.currentPassword,
+          newPassword: pwdForm.newPassword
+        })
+      });
+      setPwdForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      toast("Đã đổi mật khẩu thành công.");
+    } catch (err: unknown) {
+      toast((err as Error).message, "error");
+    } finally {
+      setSavingPwd(false);
+    }
   };
 
   const submitReturn = async (e: React.FormEvent) => {
@@ -219,6 +376,7 @@ export default function AccountPage() {
       toast(res.message);
       setReviewItem(null);
       setRevForm({ rating: 5, content: "", imageUrl: "" });
+      await loadAll();
       await refreshUser();
     } catch (err: unknown) {
       toast((err as Error).message, "error");
@@ -262,9 +420,11 @@ export default function AccountPage() {
       <SlidingTabs
         tabs={[
           { id: "orders", label: `Đơn hàng (${orders.length})` },
+          { id: "vouchers", label: `Ví mã giảm giá (${savedVouchers.length})` },
           { id: "addresses", label: `Sổ địa chỉ (${addresses.length})` },
           { id: "returns", label: `Đổi trả (${returns.length})` },
-          { id: "wishlist", label: `Yêu thích (${wishlist.length})` }
+          { id: "wishlist", label: `Yêu thích (${wishlist.length})` },
+          { id: "profile", label: "Hồ sơ & Bảo mật" }
         ]}
         activeId={tab}
         onChange={setTab}
@@ -295,7 +455,7 @@ export default function AccountPage() {
                       <span className={`px-2.5 py-0.5 text-[11px] font-medium border ${st.color}`}>{st.label}</span>
                       <button
                         onClick={() => downloadPdf(o.id, o.orderCode)}
-                        className="px-2.5 py-1 border border-neutral-300 text-xs hover:border-black flex items-center gap-1 text-black"
+                        className="px-2.5 py-1 border border-neutral-300 text-xs hover:border-black flex items-center gap-1 text-black cursor-pointer"
                       >
                         <FileText className="w-3.5 h-3.5" /> Hóa đơn PDF
                       </button>
@@ -303,24 +463,34 @@ export default function AccountPage() {
                   </div>
 
                   <div className="space-y-3">
-                    {o.items.map((it) => (
-                      <div key={it.id} className="flex items-center gap-3 text-xs">
-                        <img src={it.productImage || ""} alt={it.productName} className="w-12 h-12 object-contain bg-[#FAFAFA] border border-neutral-100 p-1" />
-                        <div className="flex-1 min-w-0">
-                          <Link href={`/products/${it.productSlug}`} className="font-medium text-black hover:text-[#5C5C5C]">{it.productName}</Link>
-                          <div className="text-neutral-500">{it.variantSummary} × {it.quantity}</div>
+                    {o.items.map((it) => {
+                      const canReview = o.status === "DELIVERED" || o.status === "COMPLETED" || o.status === "RETURN_REJECTED";
+                      const alreadyReviewed = reviewedOrderItemIds.has(it.id);
+                      return (
+                        <div key={it.id} className="flex items-center gap-3 text-xs">
+                          <img src={it.productImage || ""} alt={it.productName} className="w-12 h-12 object-contain bg-[#FAFAFA] border border-neutral-100 p-1" />
+                          <div className="flex-1 min-w-0">
+                            <Link href={`/products/${it.productSlug}`} className="font-medium text-black hover:text-[#5C5C5C]">{it.productName}</Link>
+                            <div className="text-neutral-500">{it.variantSummary} × {it.quantity}</div>
+                          </div>
+                          <div className="font-semibold text-black">{formatVnd(it.lineTotal)}</div>
+                          {canReview && (
+                            alreadyReviewed ? (
+                              <span className="px-2.5 py-1 border border-neutral-200 bg-[#FAFAFA] text-neutral-500 text-xs">
+                                Đã đánh giá
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => setReviewItem({ orderItemId: it.id, productName: it.productName })}
+                                className="px-2.5 py-1 border border-black text-black hover:bg-black hover:text-white text-xs flex items-center gap-1 cursor-pointer"
+                              >
+                                <Star className="w-3 h-3" /> Đánh giá
+                              </button>
+                            )
+                          )}
                         </div>
-                        <div className="font-semibold text-black">{formatVnd(it.lineTotal)}</div>
-                        {(o.status === "DELIVERED" || o.status === "COMPLETED" || o.status === "RETURN_REJECTED") && (
-                          <button
-                            onClick={() => setReviewItem({ orderItemId: it.id, productName: it.productName })}
-                            className="px-2.5 py-1 border border-black text-black hover:bg-black hover:text-white text-xs flex items-center gap-1"
-                          >
-                            <Star className="w-3 h-3" /> Đánh giá
-                          </button>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <div className="bg-[#FAFAFA] border border-neutral-100 p-3 text-xs space-y-1">
@@ -360,7 +530,7 @@ export default function AccountPage() {
                       )}
                       {(o.status === "PENDING_PAYMENT" || o.status === "PENDING_CONFIRM") && (
                         <button
-                          onClick={() => cancelOrder(o.id)}
+                          onClick={() => { setCancelTargetOrder(o); setCancelPreset(CANCEL_PRESETS[0]); setCancelCustomReason(""); }}
                           className="px-3.5 py-1.5 border border-neutral-300 text-neutral-700 hover:border-black hover:text-black text-xs font-medium cursor-pointer"
                         >
                           Hủy đơn
@@ -399,45 +569,155 @@ export default function AccountPage() {
         </div>
       )}
 
+      {/* Saved Vouchers */}
+      {tab === "vouchers" && (
+        <div key="vouchers" className="space-y-4 animate-tab-panel">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-neutral-500">Các mã bạn đã lưu để dùng nhanh khi thanh toán.</p>
+            <Link href="/vouchers" className="px-3.5 py-1.5 border border-black text-black text-xs font-medium hover:bg-black hover:text-white transition-colors duration-150">
+              Khám phá thêm mã
+            </Link>
+          </div>
+          {savedVouchers.length === 0 ? (
+            <div className="border border-neutral-200 p-10 text-center text-sm text-neutral-500 space-y-3">
+              <p>Bạn chưa lưu mã giảm giá nào.</p>
+              <Link href="/vouchers" className="inline-block px-5 py-2 bg-black text-white text-xs font-medium uppercase">
+                Xem kho mã giảm giá
+              </Link>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-4">
+              {savedVouchers.map((v) => {
+                const isShip = v.voucherType === "FREE_SHIPPING";
+                return (
+                  <div key={v.id} className="bg-white border border-neutral-200 flex">
+                    <div className={`w-28 shrink-0 flex flex-col items-center justify-center p-3 text-center border-r border-neutral-200 ${isShip ? "bg-[#FAFAFA] text-black" : "bg-black text-white"}`}>
+                      <div className="text-[10px] uppercase tracking-wider opacity-80">{isShip ? "Vận chuyển" : "Đơn hàng"}</div>
+                      <div className="text-sm font-bold mt-1">
+                        {v.voucherType === "PERCENTAGE" ? `-${v.discountValue}%` : `-${formatVnd(v.discountValue)}`}
+                      </div>
+                    </div>
+                    <div className="p-4 flex-1 flex flex-col justify-between text-xs gap-2">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold text-sm text-black">{v.title}</span>
+                          <button
+                            onClick={() => { navigator.clipboard?.writeText(v.code); toast(`Đã sao chép mã ${v.code}.`); }}
+                            className="font-mono border border-neutral-200 bg-[#FAFAFA] hover:border-black px-2 py-0.5 flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            {v.code} <Copy className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <div className="text-neutral-500 mt-1">
+                          Đơn tối thiểu: <strong className="text-black">{formatVnd(v.minOrderAmount)}</strong> · HSD: {formatDateTime(v.endDate)}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className={`text-[11px] font-medium ${v.usableNow ? "text-black" : "text-neutral-400"}`}>
+                          {v.usableNow ? "Có thể sử dụng" : "Hết hạn / hết lượt"}
+                        </span>
+                        <Link href="/products" className="text-xs font-medium text-black underline underline-offset-4">
+                          Mua sắm ngay
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Addresses */}
       {tab === "addresses" && (
         <div key="addresses" className="grid md:grid-cols-2 gap-6 items-start animate-tab-panel">
           <div className="space-y-3">
-            {addresses.map((a) => (
-              <div key={a.id} className="bg-white border border-neutral-200 p-4 flex justify-between items-start text-xs">
-                <div>
-                  <div className="font-semibold text-sm text-black">{a.receiverName} · {a.phone}</div>
-                  <div className="text-neutral-600 mt-1">{a.fullAddress}</div>
-                  {a.isDefault && <span className="inline-block mt-2 px-2 py-0.5 bg-neutral-100 border border-neutral-200 text-black text-[10px]">Mặc định</span>}
+            {addresses.length === 0 ? (
+              <div className="border border-neutral-200 p-8 text-center text-xs text-neutral-500">Chưa có địa chỉ nào được lưu.</div>
+            ) : (
+              addresses.map((a) => (
+                <div key={a.id} className="bg-white border border-neutral-200 p-4 text-xs space-y-2">
+                  <div className="flex justify-between items-start gap-2">
+                    <div>
+                      <div className="font-semibold text-sm text-black">{a.receiverName} · {a.phone}</div>
+                      <div className="text-neutral-600 mt-1">{a.fullAddress}</div>
+                    </div>
+                    {a.isDefault && (
+                      <span className="px-2 py-0.5 bg-black text-white text-[10px] shrink-0">Mặc định</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-neutral-100">
+                    <button
+                      onClick={() => {
+                        setEditingAddressId(a.id);
+                        setAddrForm({
+                          receiverName: a.receiverName,
+                          phone: a.phone,
+                          province: a.province,
+                          district: a.district,
+                          ward: a.ward,
+                          streetAddress: a.streetAddress,
+                          isDefault: a.isDefault
+                        });
+                      }}
+                      className="px-2.5 py-1 border border-neutral-300 hover:border-black text-black flex items-center gap-1 cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" /> Sửa
+                    </button>
+                    {!a.isDefault && (
+                      <button
+                        onClick={() => setDefaultAddress(a)}
+                        className="px-2.5 py-1 border border-neutral-300 hover:border-black text-black cursor-pointer"
+                      >
+                        Đặt mặc định
+                      </button>
+                    )}
+                    <button
+                      onClick={() => deleteAddress(a.id)}
+                      className="ml-auto px-2.5 py-1 text-neutral-500 hover:text-black flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Xóa
+                    </button>
+                  </div>
                 </div>
-                <button onClick={() => deleteAddress(a.id)} className="text-neutral-400 hover:text-black">
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+              ))
+            )}
           </div>
 
           <form onSubmit={saveAddress} className="bg-[#FAFAFA] border border-neutral-200 p-5 space-y-3 text-xs">
-            <h3 className="font-semibold text-sm text-black uppercase tracking-wide">Thêm địa chỉ mới</h3>
-            <input required placeholder="Họ tên người nhận" value={addrForm.receiverName} onChange={(e) => setAddrForm({ ...addrForm, receiverName: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black focus:outline-none" />
-            <input required placeholder="Số điện thoại" value={addrForm.phone} onChange={(e) => setAddrForm({ ...addrForm, phone: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black focus:outline-none" />
-            <select value={addrForm.province} onChange={(e) => setAddrForm({ ...addrForm, province: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black focus:outline-none">
+            <h3 className="font-semibold text-sm text-black uppercase tracking-wide">
+              {editingAddressId ? "Cập nhật địa chỉ" : "Thêm địa chỉ mới"}
+            </h3>
+            <input required placeholder="Họ tên người nhận" value={addrForm.receiverName} onChange={(e) => setAddrForm({ ...addrForm, receiverName: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
+            <input required placeholder="Số điện thoại (10 số)" value={addrForm.phone} onChange={(e) => setAddrForm({ ...addrForm, phone: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
+            <select value={addrForm.province} onChange={(e) => setAddrForm({ ...addrForm, province: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black">
               <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
               <option value="Hà Nội">Hà Nội</option>
               <option value="Đà Nẵng">Đà Nẵng</option>
               <option value="Bình Dương">Bình Dương</option>
+              <option value="Đồng Nai">Đồng Nai</option>
               <option value="Cần Thơ">Cần Thơ</option>
             </select>
             <div className="grid grid-cols-2 gap-2">
-              <input required placeholder="Quận/Huyện" value={addrForm.district} onChange={(e) => setAddrForm({ ...addrForm, district: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white focus:border-black focus:outline-none" />
-              <input required placeholder="Phường/Xã" value={addrForm.ward} onChange={(e) => setAddrForm({ ...addrForm, ward: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white focus:border-black focus:outline-none" />
+              <input required placeholder="Quận/Huyện" value={addrForm.district} onChange={(e) => setAddrForm({ ...addrForm, district: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
+              <input required placeholder="Phường/Xã" value={addrForm.ward} onChange={(e) => setAddrForm({ ...addrForm, ward: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
             </div>
-            <input required placeholder="Số nhà, tên đường" value={addrForm.streetAddress} onChange={(e) => setAddrForm({ ...addrForm, streetAddress: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black focus:outline-none" />
-            <label className="flex items-center gap-2 text-neutral-700">
+            <input required placeholder="Số nhà, tên đường" value={addrForm.streetAddress} onChange={(e) => setAddrForm({ ...addrForm, streetAddress: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
+            <label className="flex items-center gap-2 text-neutral-700 cursor-pointer">
               <input type="checkbox" checked={addrForm.isDefault} onChange={(e) => setAddrForm({ ...addrForm, isDefault: e.target.checked })} className="accent-black" />
               Đặt làm địa chỉ mặc định
             </label>
-            <button className="w-full py-2.5 bg-black hover:bg-neutral-800 text-white font-medium uppercase">Lưu địa chỉ</button>
+            <div className="flex gap-2">
+              <button className="flex-1 py-2.5 bg-black hover:bg-neutral-800 text-white font-medium uppercase cursor-pointer">
+                {editingAddressId ? "Lưu thay đổi" : "Lưu địa chỉ"}
+              </button>
+              {editingAddressId && (
+                <button type="button" onClick={resetAddressForm} className="px-4 border border-neutral-300 bg-white hover:border-black cursor-pointer">
+                  Hủy
+                </button>
+              )}
+            </div>
           </form>
         </div>
       )}
@@ -471,6 +751,93 @@ export default function AccountPage() {
           ) : (
             wishlist.map((p) => <ProductCard key={p.id} product={p} />)
           )}
+        </div>
+      )}
+
+      {/* Profile & Password */}
+      {tab === "profile" && (
+        <div key="profile" className="grid md:grid-cols-2 gap-6 items-start animate-tab-panel">
+          <form onSubmit={saveProfile} className="bg-white border border-neutral-200 p-6 space-y-4 text-xs">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-black">Thông tin cá nhân</h2>
+            <div>
+              <label className="text-neutral-600 font-medium">Email</label>
+              <input value={user.email} disabled className="mt-1 w-full px-3 py-2.5 border border-neutral-200 bg-[#FAFAFA] text-neutral-500" />
+            </div>
+            <div>
+              <label className="text-neutral-600 font-medium">Họ và tên *</label>
+              <input required value={profileForm.fullName} onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+            </div>
+            <div>
+              <label className="text-neutral-600 font-medium">Số điện thoại</label>
+              <input value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} placeholder="0909123456" className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+            </div>
+            <div>
+              <label className="text-neutral-600 font-medium">URL ảnh đại diện (tùy chọn)</label>
+              <input value={profileForm.avatarUrl} onChange={(e) => setProfileForm({ ...profileForm, avatarUrl: e.target.value })} placeholder="https://..." className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+            </div>
+            <button disabled={savingProfile} className="w-full py-3 bg-black hover:bg-neutral-800 text-white font-medium uppercase disabled:opacity-50 cursor-pointer">
+              {savingProfile ? "Đang lưu..." : "Lưu thông tin"}
+            </button>
+          </form>
+
+          <form onSubmit={savePassword} className="bg-[#FAFAFA] border border-neutral-200 p-6 space-y-4 text-xs">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-black">Đổi mật khẩu</h2>
+            <div>
+              <label className="text-neutral-600 font-medium">Mật khẩu hiện tại *</label>
+              <input type="password" required value={pwdForm.currentPassword} onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+            </div>
+            <div>
+              <label className="text-neutral-600 font-medium">Mật khẩu mới *</label>
+              <input type="password" required minLength={6} value={pwdForm.newPassword} onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+            </div>
+            <div>
+              <label className="text-neutral-600 font-medium">Xác nhận mật khẩu mới *</label>
+              <input type="password" required minLength={6} value={pwdForm.confirmPassword} onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+            </div>
+            <button disabled={savingPwd} className="w-full py-3 bg-black hover:bg-neutral-800 text-white font-medium uppercase disabled:opacity-50 cursor-pointer">
+              {savingPwd ? "Đang cập nhật..." : "Đổi mật khẩu"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Cancel Order Modal */}
+      {cancelTargetOrder && (
+        <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <form onSubmit={confirmCancelOrder} className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-4 text-xs">
+            <h3 className="font-semibold text-base text-black">Hủy đơn hàng — #{cancelTargetOrder.orderCode}</h3>
+            <p className="text-neutral-500">Chọn lý do hủy đơn (các mã giảm giá và điểm đã dùng sẽ được hoàn lại tự động):</p>
+            <div className="space-y-2">
+              {CANCEL_PRESETS.map((reason) => (
+                <label key={reason} className="flex items-center gap-2 cursor-pointer text-neutral-800">
+                  <input
+                    type="radio"
+                    name="cancelReason"
+                    checked={cancelPreset === reason}
+                    onChange={() => setCancelPreset(reason)}
+                    className="accent-black"
+                  />
+                  <span>{reason}</span>
+                </label>
+              ))}
+            </div>
+            {cancelPreset === "Lý do khác" && (
+              <textarea
+                required
+                rows={2}
+                value={cancelCustomReason}
+                onChange={(e) => setCancelCustomReason(e.target.value)}
+                placeholder="Nhập lý do hủy đơn..."
+                className="w-full p-3 border border-neutral-300 bg-white"
+              />
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setCancelTargetOrder(null)} className="px-4 py-2 border border-neutral-300 cursor-pointer">Đóng</button>
+              <button disabled={cancelling} className="px-4 py-2 bg-black text-white font-medium disabled:opacity-50 cursor-pointer">
+                {cancelling ? "Đang hủy..." : "Xác nhận hủy"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -566,8 +933,8 @@ export default function AccountPage() {
               </div>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setReturnOrder(null)} className="px-4 py-2 border border-neutral-300">Đóng</button>
-              <button className="px-4 py-2 bg-black text-white font-medium">Gửi yêu cầu</button>
+              <button type="button" onClick={() => setReturnOrder(null)} className="px-4 py-2 border border-neutral-300 cursor-pointer">Đóng</button>
+              <button className="px-4 py-2 bg-black text-white font-medium cursor-pointer">Gửi yêu cầu</button>
             </div>
           </form>
         </div>
@@ -591,8 +958,8 @@ export default function AccountPage() {
             <textarea required minLength={10} rows={3} placeholder="Nhận xét về sản phẩm và đóng gói (tối thiểu 10 ký tự)..." value={revForm.content} onChange={(e) => setRevForm({ ...revForm, content: e.target.value })} className="w-full p-3 border border-neutral-300 bg-white" />
             <input placeholder="Liên kết hình ảnh (tùy chọn, +300 điểm)" value={revForm.imageUrl} onChange={(e) => setRevForm({ ...revForm, imageUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setReviewItem(null)} className="px-4 py-2 border border-neutral-300">Đóng</button>
-              <button className="px-4 py-2 bg-black text-white font-medium">Gửi đánh giá</button>
+              <button type="button" onClick={() => setReviewItem(null)} className="px-4 py-2 border border-neutral-300 cursor-pointer">Đóng</button>
+              <button className="px-4 py-2 bg-black text-white font-medium cursor-pointer">Gửi đánh giá</button>
             </div>
           </form>
         </div>
