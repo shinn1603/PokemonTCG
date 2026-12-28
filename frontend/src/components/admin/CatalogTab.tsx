@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, Eye, EyeOff } from "lucide-react";
+import { Plus, Pencil, Trash2, Eye, EyeOff, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { ProductDetail, ProductType, ProductVariant, TcgSet } from "@/lib/types";
-import { formatDateTime, formatVnd } from "@/lib/format";
+import { ACTOR_LABEL, formatDateTime, formatVnd, INVENTORY_CHANGE_LABEL, PRODUCT_TYPE_LABEL } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 import SlidingTabs from "@/components/SlidingTabs";
 
@@ -42,14 +42,20 @@ interface CatalogTabProps {
   products: ProductDetail[];
   onReload: () => void;
   warehouseOnly?: boolean;
+  initialFilter?: { search?: string; statusFilter?: "ALL" | "ACTIVE" | "HIDDEN" | "LOW_STOCK"; nonce: number } | null;
 }
 
-export default function CatalogTab({ products, onReload, warehouseOnly = false }: CatalogTabProps) {
+export default function CatalogTab({ products, onReload, warehouseOnly = false, initialFilter = null }: CatalogTabProps) {
   const { toast } = useApp();
-  const [subTab, setSubTab] = useState<"products" | "import" | "sets" | "logs">(warehouseOnly ? "logs" : "products");
+  const [subTab, setSubTab] = useState<"products" | "import" | "sets" | "logs">("products");
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "HIDDEN" | "LOW_STOCK">("ALL");
+
   const [sets, setSets] = useState<TcgSet[]>([]);
   const [logs, setLogs] = useState<InventoryLogItem[]>([]);
+  const [logSearch, setLogSearch] = useState("");
+  const [logTypeFilter, setLogTypeFilter] = useState("ALL");
 
   // TCG API import
   const [apiQuery, setApiQuery] = useState("Charizard");
@@ -91,6 +97,18 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
   const [editingSetId, setEditingSetId] = useState<number | null>(null);
   const [setForm, setSetForm] = useState({ code: "", name: "", series: "Scarlet & Violet", releaseDate: "", totalCards: 165, logoUrl: "" });
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setProdModalOpen(false);
+        setEditSku(null);
+        setAddSkuProduct(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const loadSets = useCallback(() => {
     if (warehouseOnly) return;
     apiFetch<TcgSet[]>("/api/v1/admin/catalog/sets").then((r) => setSets(r.data || [])).catch(() => {});
@@ -101,24 +119,52 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
   }, []);
 
   useEffect(() => {
+    if (!initialFilter) return;
+    setSubTab("products");
+    setTypeFilter("ALL");
+    setSearch(initialFilter.search || "");
+    setStatusFilter(initialFilter.statusFilter || "ALL");
+  }, [initialFilter]);
+
+  useEffect(() => {
     loadSets();
-    if (subTab === "logs") loadLogs();
-  }, [loadSets, loadLogs, subTab]);
+    loadLogs();
+  }, [loadSets, loadLogs]);
 
   const filteredProducts = useMemo(() => {
     const kw = search.trim().toLowerCase();
-    if (!kw) return products;
-    return products.filter((p) =>
-      p.name.toLowerCase().includes(kw) ||
-      p.variants.some((v) => v.sku.toLowerCase().includes(kw))
-    );
-  }, [products, search]);
+    return products.filter((p) => {
+      if (typeFilter !== "ALL" && p.productType !== typeFilter) return false;
+      if (statusFilter === "ACTIVE" && !p.active) return false;
+      if (statusFilter === "HIDDEN" && p.active) return false;
+      if (statusFilter === "LOW_STOCK" && !p.variants.some((v) => v.active && v.availableStock <= 3)) return false;
+      if (!kw) return true;
+      return (
+        p.name.toLowerCase().includes(kw) ||
+        p.variants.some((v) => v.sku.toLowerCase().includes(kw))
+      );
+    });
+  }, [products, search, typeFilter, statusFilter]);
+
+  const filteredLogs = useMemo(() => {
+    const kw = logSearch.trim().toLowerCase();
+    return logs.filter((l) => {
+      if (logTypeFilter !== "ALL" && l.changeType !== logTypeFilter) return false;
+      if (!kw) return true;
+      return (
+        l.sku.toLowerCase().includes(kw) ||
+        l.productName.toLowerCase().includes(kw) ||
+        (l.note || "").toLowerCase().includes(kw) ||
+        (l.createdBy || "").toLowerCase().includes(kw)
+      );
+    });
+  }, [logs, logSearch, logTypeFilter]);
 
   const openCreateProduct = () => {
     setEditingProduct(null);
     setProdForm({
       name: "", productType: "SINGLE", setId: sets[0]?.id ? String(sets[0].id) : "",
-      shortDescription: "", description: "", baseImageUrl: "https://images.pokemontcg.io/sv3pt5/199_hires.png",
+      shortDescription: "", description: "", baseImageUrl: "",
       featured: false, preorder: false, sku: "", language: "EN", finish: "HOLO", cardCondition: "NM", price: 100000, stock: 5
     });
     setProdModalOpen(true);
@@ -147,7 +193,7 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
             setId: prodForm.setId ? Number(prodForm.setId) : null,
             shortDescription: prodForm.shortDescription,
             description: prodForm.description,
-            baseImageUrl: prodForm.baseImageUrl,
+            baseImageUrl: prodForm.baseImageUrl || null,
             featured: prodForm.featured,
             preorder: prodForm.preorder
           })
@@ -162,7 +208,7 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
             setId: prodForm.setId ? Number(prodForm.setId) : null,
             shortDescription: prodForm.shortDescription,
             description: prodForm.description,
-            baseImageUrl: prodForm.baseImageUrl,
+            baseImageUrl: prodForm.baseImageUrl || null,
             featured: prodForm.featured,
             preorder: prodForm.preorder,
             variants: [{
@@ -221,15 +267,21 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
     e.preventDefault();
     if (!editSku) return;
     try {
+      const payload = warehouseOnly
+        ? {
+            availableStock: Number(skuForm.availableStock),
+            note: skuForm.note.trim() || "Nhân viên kho kiểm kê / nhập hàng"
+          }
+        : {
+            price: Number(skuForm.price),
+            originalPrice: Number(skuForm.originalPrice),
+            availableStock: Number(skuForm.availableStock),
+            active: skuForm.active,
+            note: skuForm.note.trim() || "Điều chỉnh giá/tồn kho từ Admin"
+          };
       await apiFetch(`/api/v1/admin/catalog/variants/${editSku.variant.id}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          price: Number(skuForm.price),
-          originalPrice: Number(skuForm.originalPrice),
-          availableStock: Number(skuForm.availableStock),
-          active: skuForm.active,
-          note: skuForm.note.trim() || "Điều chỉnh giá/tồn kho từ Admin"
-        })
+        body: JSON.stringify(payload)
       });
       toast(`Đã cập nhật SKU ${editSku.variant.sku}.`);
       setEditSku(null);
@@ -351,32 +403,62 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
 
   return (
     <div className="space-y-6 animate-tab-panel">
-      {!warehouseOnly && (
-        <SlidingTabs
-          tabs={[
-            { id: "products", label: `Sản phẩm & SKU (${products.length})` },
-            { id: "import", label: "Nhập từ TCG API" },
-            { id: "sets", label: `Bộ mở rộng (${sets.length})` },
-            { id: "logs", label: "Nhật ký kho" }
-          ]}
-          activeId={subTab}
-          onChange={setSubTab}
-          variant="pill"
-        />
-      )}
+      <SlidingTabs
+        tabs={
+          warehouseOnly
+            ? [
+                { id: "products", label: `Tồn kho SKU (${products.length})` },
+                { id: "logs", label: `Nhật ký kho (${logs.length})` }
+              ]
+            : [
+                { id: "products", label: `Sản phẩm & SKU (${products.length})` },
+                { id: "import", label: "Nhập từ TCG API" },
+                { id: "sets", label: `Bộ mở rộng (${sets.length})` },
+                { id: "logs", label: `Nhật ký kho (${logs.length})` }
+              ]
+        }
+        activeId={subTab}
+        onChange={setSubTab}
+        variant="pill"
+      />
 
-      {subTab === "products" && !warehouseOnly && (
+      {subTab === "products" && (
         <div className="space-y-4 animate-tab-panel">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm tên sản phẩm hoặc mã SKU..."
-              className="w-full sm:w-80 px-3 py-2 border border-neutral-300 bg-white focus:border-black text-xs"
-            />
-            <button onClick={openCreateProduct} className="px-4 py-2 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer">
-              <Plus className="w-3.5 h-3.5" /> Thêm sản phẩm
-            </button>
+            <div className="flex flex-wrap items-center gap-2 flex-1">
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm tên sản phẩm hoặc mã SKU..."
+                className="w-full sm:w-64 px-3 py-2 border border-neutral-300 bg-white focus:border-black text-xs"
+              />
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                className="px-2.5 py-2 border border-neutral-300 bg-white text-xs"
+              >
+                <option value="ALL">Tất cả danh mục</option>
+                <option value="SINGLE">Thẻ lẻ</option>
+                <option value="SEALED">Sản phẩm Sealed</option>
+                <option value="GRADED">Thẻ chấm điểm</option>
+                <option value="ACCESSORY">Phụ kiện</option>
+              </select>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                className="px-2.5 py-2 border border-neutral-300 bg-white text-xs"
+              >
+                <option value="ALL">Mọi trạng thái</option>
+                <option value="ACTIVE">Đang bán</option>
+                <option value="HIDDEN">Đang ẩn</option>
+                <option value="LOW_STOCK">Sắp hết hàng (≤ 3)</option>
+              </select>
+            </div>
+            {!warehouseOnly && (
+              <button type="button" onClick={openCreateProduct} className="px-4 py-2 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer">
+                <Plus className="w-3.5 h-3.5" /> Thêm sản phẩm
+              </button>
+            )}
           </div>
 
           <div className="border border-neutral-200 bg-white overflow-x-auto">
@@ -385,65 +467,79 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
                 <tr className="border-b border-neutral-200 bg-[#FAFAFA] text-neutral-500">
                   <th className="py-2.5 px-3 font-medium">Sản phẩm</th>
                   <th className="py-2.5 px-3 font-medium">Loại / Trạng thái</th>
-                  <th className="py-2.5 px-3 font-medium">Biến thể SKU (bấm để sửa giá/tồn)</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Thao tác</th>
+                  <th className="py-2.5 px-3 font-medium">
+                    {warehouseOnly ? "Biến thể SKU (bấm để nhập / kiểm kê tồn kho)" : "Biến thể SKU (bấm để sửa giá/tồn)"}
+                  </th>
+                  {!warehouseOnly && <th className="py-2.5 px-3 font-medium text-right">Thao tác</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-200">
-                {filteredProducts.map((p) => (
-                  <tr key={p.id} className={p.active ? "" : "opacity-60 bg-neutral-50"}>
-                    <td className="py-3 px-3 min-w-[220px]">
-                      <div className="flex items-center gap-2.5">
-                        <img src={p.baseImageUrl || ""} alt={p.name} className="w-10 h-10 object-contain bg-[#FAFAFA] border border-neutral-100 p-0.5 shrink-0" />
-                        <div>
-                          <div className="font-medium text-black">{p.name}</div>
-                          <div className="text-[11px] text-neutral-500">{p.set?.name || "—"} · Đã bán {p.soldCount}</div>
+                {filteredProducts.length === 0 ? (
+                  <tr><td colSpan={warehouseOnly ? 3 : 4} className="py-8 text-center text-neutral-500">Không có sản phẩm phù hợp.</td></tr>
+                ) : (
+                  filteredProducts.map((p) => (
+                    <tr key={p.id} className={p.active ? "" : "opacity-60 bg-neutral-50"}>
+                      <td className="py-3 px-3 min-w-[220px]">
+                        <div className="flex items-center gap-2.5">
+                          <img src={p.baseImageUrl || ""} alt={p.name} className="w-10 h-10 object-contain bg-[#FAFAFA] border border-neutral-100 p-0.5 shrink-0" />
+                          <div>
+                            <div className="font-medium text-black">{p.name}</div>
+                            <div className="text-[11px] text-neutral-500">{p.set?.name || "Phụ kiện"} · Đã bán {p.soldCount}</div>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      <div className="text-neutral-700">{p.productType}</div>
-                      <span className={`inline-block mt-1 px-2 py-0.5 border text-[10px] font-medium ${p.active ? "border-black text-black bg-white" : "border-neutral-300 text-neutral-500 bg-neutral-100"}`}>
-                        {p.active ? "Đang bán" : "Đang ẩn"}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3">
-                      <div className="flex flex-wrap gap-1.5">
-                        {p.variants.map((v) => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={() => openSkuEdit(p, v)}
-                            className={`text-left px-2 py-1 border text-[11px] cursor-pointer transition-colors duration-150 ${
-                              v.active ? "bg-[#FAFAFA] border-neutral-200 hover:border-black" : "bg-neutral-100 border-neutral-200 text-neutral-400 line-through"
-                            }`}
-                          >
-                            <strong className="text-black">{v.sku}</strong>: {formatVnd(v.price)} (Kho: {v.availableStock}{v.reservedStock > 0 ? `, giữ: ${v.reservedStock}` : ""})
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAddSkuProduct(p);
-                            setNewSkuForm({ sku: "", language: "EN", finish: "HOLO", cardCondition: "NM", gradingCompany: "", gradeScore: "", certNumber: "", price: Number(p.minPrice || 100000), stock: 1 });
-                          }}
-                          className="px-2 py-1 border border-dashed border-neutral-400 text-[11px] text-neutral-700 hover:border-black hover:text-black cursor-pointer"
-                        >
-                          + SKU
-                        </button>
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button onClick={() => openEditProduct(p)} title="Sửa SP" className="p-1.5 border border-neutral-200 hover:border-black text-black cursor-pointer"><Pencil className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => toggleProduct(p.id)} title={p.active ? "Ẩn SP" : "Hiện SP"} className="p-1.5 border border-neutral-200 hover:border-black text-black cursor-pointer">
-                          {p.active ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                        <button onClick={() => deleteProduct(p)} title="Xóa khỏi kho" className="p-1.5 border border-red-200 hover:border-red-600 text-red-700 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="text-neutral-700">{PRODUCT_TYPE_LABEL[p.productType] || p.productType}</div>
+                        <span className={`inline-block mt-1 px-2 py-0.5 border text-[10px] font-medium ${p.active ? "border-black text-black bg-white" : "border-neutral-300 text-neutral-500 bg-neutral-100"}`}>
+                          {p.active ? "Đang bán" : "Đang ẩn"}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          {p.variants.map((v) => (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => openSkuEdit(p, v)}
+                              className={`text-left px-2 py-1 border text-[11px] cursor-pointer transition-colors duration-150 ${
+                                !v.active
+                                  ? "bg-neutral-100 border-neutral-200 text-neutral-400 line-through"
+                                  : v.availableStock <= 3
+                                  ? "bg-amber-50 border-amber-300 hover:border-black"
+                                  : "bg-[#FAFAFA] border-neutral-200 hover:border-black"
+                              }`}
+                            >
+                              <strong className="text-black">{v.sku}</strong>: {formatVnd(v.price)} (Kho: {v.availableStock}{v.reservedStock > 0 ? `, giữ: ${v.reservedStock}` : ""})
+                            </button>
+                          ))}
+                          {!warehouseOnly && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAddSkuProduct(p);
+                                setNewSkuForm({ sku: "", language: "EN", finish: "HOLO", cardCondition: "NM", gradingCompany: "", gradeScore: "", certNumber: "", price: Number(p.minPrice || 100000), stock: 1 });
+                              }}
+                              className="px-2 py-1 border border-dashed border-neutral-400 text-[11px] text-neutral-700 hover:border-black hover:text-black cursor-pointer"
+                            >
+                              + SKU
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      {!warehouseOnly && (
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button type="button" onClick={() => openEditProduct(p)} title="Sửa SP" className="p-1.5 border border-neutral-200 hover:border-black text-black cursor-pointer"><Pencil className="w-3.5 h-3.5" /></button>
+                            <button type="button" onClick={() => toggleProduct(p.id)} title={p.active ? "Ẩn SP" : "Hiện SP"} className="p-1.5 border border-neutral-200 hover:border-black text-black cursor-pointer">
+                              {p.active ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                            <button type="button" onClick={() => deleteProduct(p)} title="Xóa khỏi kho" className="p-1.5 border border-red-200 hover:border-red-600 text-red-700 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -460,7 +556,7 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
               placeholder="Nhập tên Pokémon (VD: Gengar, Rayquaza, Umbreon)..."
               className="flex-1 px-3 py-2 border border-neutral-300 bg-white focus:border-black text-sm"
             />
-            <button onClick={searchTcgApi} disabled={searchingApi} className="px-5 py-2 bg-black text-white text-xs font-medium uppercase cursor-pointer">
+            <button type="button" onClick={searchTcgApi} disabled={searchingApi} className="px-5 py-2 bg-black text-white text-xs font-medium uppercase cursor-pointer">
               {searchingApi ? "Đang tìm..." : "Tìm kiếm"}
             </button>
           </div>
@@ -472,7 +568,7 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
                   <div className="font-medium text-black line-clamp-1">{c.name}</div>
                   <div className="text-neutral-500 text-[11px]">{c.setName} #{c.cardNumber}</div>
                   <div className="text-black font-bold mt-1">{formatVnd(c.suggestedVndPrice)}</div>
-                  <button onClick={() => importCard(c)} className="mt-2 py-1.5 bg-black hover:bg-neutral-800 text-white font-medium cursor-pointer">
+                  <button type="button" onClick={() => importCard(c)} className="mt-2 py-1.5 bg-black hover:bg-neutral-800 text-white font-medium cursor-pointer">
                     Thêm vào kho
                   </button>
                 </div>
@@ -516,6 +612,7 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
                 </div>
                 <div className="flex gap-1.5">
                   <button
+                    type="button"
                     onClick={() => {
                       setEditingSetId(s.id);
                       setSetForm({ code: s.code, name: s.name, series: s.series, releaseDate: s.releaseDate || "", totalCards: s.totalCards || 0, logoUrl: s.logoUrl || "" });
@@ -524,7 +621,7 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
                   >
                     Sửa
                   </button>
-                  <button onClick={() => deleteSet(s)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">
+                  <button type="button" onClick={() => deleteSet(s)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">
                     Xóa
                   </button>
                 </div>
@@ -536,11 +633,29 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
 
       {subTab === "logs" && (
         <div className="border border-neutral-200 bg-white overflow-x-auto animate-tab-panel">
-          <div className="p-4 border-b border-neutral-200 flex items-center justify-between">
+          <div className="p-4 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-sm font-semibold uppercase tracking-wide text-black">Nhật ký nhập / xuất kho (100 dòng mới nhất)</h3>
-            <button onClick={loadLogs} className="px-3 py-1 border border-neutral-300 text-xs hover:border-black cursor-pointer">Tải lại</button>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <input
+                value={logSearch}
+                onChange={(e) => setLogSearch(e.target.value)}
+                placeholder="Lọc theo SKU, tên SP, ghi chú..."
+                className="px-3 py-1.5 border border-neutral-300 bg-white focus:border-black"
+              />
+              <select
+                value={logTypeFilter}
+                onChange={(e) => setLogTypeFilter(e.target.value)}
+                className="px-2.5 py-1.5 border border-neutral-300 bg-white"
+              >
+                <option value="ALL">Mọi loại biến động</option>
+                {Object.entries(INVENTORY_CHANGE_LABEL).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+              <button type="button" onClick={loadLogs} className="px-3 py-1.5 border border-neutral-300 hover:border-black cursor-pointer">Tải lại</button>
+            </div>
           </div>
-          <table className="w-full text-xs text-left">
+          <table className="w-full min-w-[680px] text-xs text-left">
             <thead>
               <tr className="border-b border-neutral-200 bg-[#FAFAFA] text-neutral-500">
                 <th className="py-2.5 px-3 font-medium">Thời gian</th>
@@ -552,22 +667,24 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-200">
-              {logs.length === 0 ? (
-                <tr><td colSpan={6} className="py-8 text-center text-neutral-500">Chưa có biến động tồn kho nào.</td></tr>
+              {filteredLogs.length === 0 ? (
+                <tr><td colSpan={6} className="py-8 text-center text-neutral-500">Chưa có biến động tồn kho phù hợp.</td></tr>
               ) : (
-                logs.map((l) => (
+                filteredLogs.map((l) => (
                   <tr key={l.id}>
                     <td className="py-2.5 px-3 text-neutral-500 whitespace-nowrap">{formatDateTime(l.createdAt)}</td>
                     <td className="py-2.5 px-3">
                       <div className="font-mono font-medium text-black">{l.sku}</div>
                       <div className="text-[11px] text-neutral-500 line-clamp-1">{l.productName}</div>
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px]">{l.changeType}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap font-medium text-neutral-800">
+                      {INVENTORY_CHANGE_LABEL[l.changeType] || l.changeType}
+                    </td>
                     <td className={`py-2.5 px-3 text-right font-semibold ${l.quantityDelta > 0 ? "text-emerald-700" : l.quantityDelta < 0 ? "text-red-700" : "text-neutral-500"}`}>
                       {l.quantityDelta > 0 ? "+" : ""}{l.quantityDelta}
                     </td>
                     <td className="py-2.5 px-3 text-neutral-700">{l.note || "—"}</td>
-                    <td className="py-2.5 px-3 text-neutral-500">{l.createdBy || "—"}</td>
+                    <td className="py-2.5 px-3 text-neutral-500">{(l.createdBy && ACTOR_LABEL[l.createdBy]) || l.createdBy || "—"}</td>
                   </tr>
                 ))
               )}
@@ -577,16 +694,19 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
       )}
 
       {/* Create / Edit Product Modal */}
-      {prodModalOpen && (
+      {prodModalOpen && !warehouseOnly && (
         <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form onSubmit={saveProduct} className="animate-modal-in bg-white border border-neutral-200 max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-3 text-xs">
-            <h3 className="font-semibold text-base text-black">{editingProduct ? "Sửa sản phẩm" : "Thêm sản phẩm mới"}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-base text-black">{editingProduct ? "Sửa sản phẩm" : "Thêm sản phẩm mới"}</h3>
+              <button type="button" onClick={() => setProdModalOpen(false)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
+            </div>
             <input required placeholder="Tên sản phẩm *" value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} className="w-full px-3 py-2 border border-neutral-300" />
             <div className="grid grid-cols-2 gap-2">
               <select value={prodForm.productType} onChange={(e) => setProdForm({ ...prodForm, productType: e.target.value as ProductType })} className="px-3 py-2 border border-neutral-300 bg-white">
-                <option value="SINGLE">Thẻ lẻ (SINGLE)</option>
-                <option value="SEALED">Sealed (Box / ETB)</option>
-                <option value="GRADED">Graded (PSA / CGC)</option>
+                <option value="SINGLE">Thẻ lẻ</option>
+                <option value="SEALED">Sản phẩm Sealed</option>
+                <option value="GRADED">Thẻ chấm điểm (PSA / CGC)</option>
                 <option value="ACCESSORY">Phụ kiện</option>
               </select>
               <select value={prodForm.setId} onChange={(e) => setProdForm({ ...prodForm, setId: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white">
@@ -594,12 +714,12 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
                 {sets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
-            <input placeholder="URL hình ảnh" value={prodForm.baseImageUrl} onChange={(e) => setProdForm({ ...prodForm, baseImageUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300" />
+            <input placeholder="URL hình ảnh (VD: https://...)" value={prodForm.baseImageUrl} onChange={(e) => setProdForm({ ...prodForm, baseImageUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300" />
             <input placeholder="Mô tả ngắn" value={prodForm.shortDescription} onChange={(e) => setProdForm({ ...prodForm, shortDescription: e.target.value })} className="w-full px-3 py-2 border border-neutral-300" />
             <textarea rows={3} placeholder="Mô tả chi tiết" value={prodForm.description} onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })} className="w-full p-3 border border-neutral-300" />
             <div className="flex gap-4">
               <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={prodForm.featured} onChange={(e) => setProdForm({ ...prodForm, featured: e.target.checked })} className="accent-black" /> Nổi bật</label>
-              <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={prodForm.preorder} onChange={(e) => setProdForm({ ...prodForm, preorder: e.target.checked })} className="accent-black" /> Pre-order (Sắp về)</label>
+              <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={prodForm.preorder} onChange={(e) => setProdForm({ ...prodForm, preorder: e.target.checked })} className="accent-black" /> Sắp về (Pre-order)</label>
             </div>
 
             {!editingProduct && (
@@ -611,10 +731,10 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
                     <option value="EN">EN</option><option value="JP">JP</option><option value="CN">CN</option><option value="KR">KR</option><option value="NA">NA</option>
                   </select>
                   <select value={prodForm.finish} onChange={(e) => setProdForm({ ...prodForm, finish: e.target.value })} className="px-2 py-2 border border-neutral-300 bg-white">
-                    <option value="NORMAL">NORMAL</option><option value="HOLO">HOLO</option><option value="FULL_ART">FULL_ART</option><option value="ALT_ART">ALT_ART</option><option value="SEALED">SEALED</option><option value="NA">NA</option>
+                    <option value="NORMAL">Thường</option><option value="HOLO">Holo</option><option value="FULL_ART">Full Art</option><option value="ALT_ART">Alt Art</option><option value="SEALED">Nguyên seal</option><option value="NA">Không áp dụng</option>
                   </select>
                   <select value={prodForm.cardCondition} onChange={(e) => setProdForm({ ...prodForm, cardCondition: e.target.value })} className="px-2 py-2 border border-neutral-300 bg-white">
-                    <option value="NM">NM</option><option value="LP">LP</option><option value="MP">MP</option><option value="SEALED">SEALED</option><option value="GRADED">GRADED</option><option value="NEW">NEW</option>
+                    <option value="NM">NM</option><option value="LP">LP</option><option value="MP">MP</option><option value="SEALED">Nguyên seal</option><option value="GRADED">Đã chấm điểm</option><option value="NEW">Mới</option>
                   </select>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -632,35 +752,48 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
         </div>
       )}
 
-      {/* Edit SKU Modal */}
+      {/* Edit SKU Modal (Warehouse can restock; Admin can edit price + stock + delete) */}
       {editSku && (
         <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form onSubmit={saveSkuEdit} className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
-            <h3 className="font-semibold text-base text-black">Cập nhật SKU — {editSku.variant.sku}</h3>
-            <p className="text-neutral-500">{editSku.product.name} · {editSku.variant.summaryLabel}</p>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="space-y-1">
-                <span className="text-neutral-600">Giá bán (VNĐ)</span>
-                <input type="number" min={1000} required value={skuForm.price} onChange={(e) => setSkuForm({ ...skuForm, price: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300" />
-              </label>
-              <label className="space-y-1">
-                <span className="text-neutral-600">Giá gốc (VNĐ)</span>
-                <input type="number" min={0} value={skuForm.originalPrice} onChange={(e) => setSkuForm({ ...skuForm, originalPrice: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300" />
-              </label>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-base text-black">
+                {warehouseOnly ? "Nhập / kiểm kê tồn kho" : "Cập nhật SKU"} — {editSku.variant.sku}
+              </h3>
+              <button type="button" onClick={() => setEditSku(null)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
             </div>
+            <p className="text-neutral-500">{editSku.product.name} · {editSku.variant.summaryLabel}</p>
+            {!warehouseOnly && (
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1">
+                  <span className="text-neutral-600">Giá bán (VNĐ)</span>
+                  <input type="number" min={1000} required value={skuForm.price} onChange={(e) => setSkuForm({ ...skuForm, price: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300" />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-neutral-600">Giá gốc (VNĐ)</span>
+                  <input type="number" min={0} value={skuForm.originalPrice} onChange={(e) => setSkuForm({ ...skuForm, originalPrice: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300" />
+                </label>
+              </div>
+            )}
             <label className="block space-y-1">
               <span className="text-neutral-600">Tồn kho khả dụng (hiện đang giữ chỗ: {editSku.variant.reservedStock})</span>
               <input type="number" min={0} required value={skuForm.availableStock} onChange={(e) => setSkuForm({ ...skuForm, availableStock: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300" />
             </label>
             <input placeholder="Lý do điều chỉnh kho (lưu vào Nhật ký kho)" value={skuForm.note} onChange={(e) => setSkuForm({ ...skuForm, note: e.target.value })} className="w-full px-3 py-2 border border-neutral-300" />
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={skuForm.active} onChange={(e) => setSkuForm({ ...skuForm, active: e.target.checked })} className="accent-black" />
-              Đang kinh doanh
-            </label>
+            {!warehouseOnly && (
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={skuForm.active} onChange={(e) => setSkuForm({ ...skuForm, active: e.target.checked })} className="accent-black" />
+                Đang kinh doanh
+              </label>
+            )}
             <div className="flex items-center justify-between pt-2">
-              <button type="button" onClick={() => deleteSku(editSku.variant)} className="px-3 py-2 border border-red-300 text-red-700 hover:border-red-600 cursor-pointer">
-                Xóa / Ẩn SKU
-              </button>
+              {!warehouseOnly ? (
+                <button type="button" onClick={() => deleteSku(editSku.variant)} className="px-3 py-2 border border-red-300 text-red-700 hover:border-red-600 cursor-pointer">
+                  Xóa / Ẩn SKU
+                </button>
+              ) : (
+                <span />
+              )}
               <div className="flex gap-2">
                 <button type="button" onClick={() => setEditSku(null)} className="px-4 py-2 border border-neutral-300 cursor-pointer">Đóng</button>
                 <button className="px-4 py-2 bg-black text-white font-medium cursor-pointer">Lưu</button>
@@ -671,20 +804,23 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false }
       )}
 
       {/* Add SKU Modal */}
-      {addSkuProduct && (
+      {addSkuProduct && !warehouseOnly && (
         <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form onSubmit={saveNewSku} className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
-            <h3 className="font-semibold text-base text-black">Thêm SKU — {addSkuProduct.name}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-base text-black">Thêm SKU — {addSkuProduct.name}</h3>
+              <button type="button" onClick={() => setAddSkuProduct(null)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
+            </div>
             <input required placeholder="Mã SKU mới *" value={newSkuForm.sku} onChange={(e) => setNewSkuForm({ ...newSkuForm, sku: e.target.value })} className="w-full px-3 py-2 border border-neutral-300" />
             <div className="grid grid-cols-3 gap-2">
               <select value={newSkuForm.language} onChange={(e) => setNewSkuForm({ ...newSkuForm, language: e.target.value })} className="px-2 py-2 border border-neutral-300 bg-white">
                 <option value="EN">EN</option><option value="JP">JP</option><option value="CN">CN</option><option value="KR">KR</option><option value="NA">NA</option>
               </select>
               <select value={newSkuForm.finish} onChange={(e) => setNewSkuForm({ ...newSkuForm, finish: e.target.value })} className="px-2 py-2 border border-neutral-300 bg-white">
-                <option value="NORMAL">NORMAL</option><option value="HOLO">HOLO</option><option value="FULL_ART">FULL_ART</option><option value="ALT_ART">ALT_ART</option><option value="SEALED">SEALED</option><option value="NA">NA</option>
+                <option value="NORMAL">Thường</option><option value="HOLO">Holo</option><option value="FULL_ART">Full Art</option><option value="ALT_ART">Alt Art</option><option value="SEALED">Nguyên seal</option><option value="NA">Không áp dụng</option>
               </select>
               <select value={newSkuForm.cardCondition} onChange={(e) => setNewSkuForm({ ...newSkuForm, cardCondition: e.target.value })} className="px-2 py-2 border border-neutral-300 bg-white">
-                <option value="NM">NM</option><option value="LP">LP</option><option value="MP">MP</option><option value="SEALED">SEALED</option><option value="GRADED">GRADED</option><option value="NEW">NEW</option>
+                <option value="NM">NM</option><option value="LP">LP</option><option value="MP">MP</option><option value="SEALED">Nguyên seal</option><option value="GRADED">Đã chấm điểm</option><option value="NEW">Mới</option>
               </select>
             </div>
             <div className="grid grid-cols-3 gap-2">

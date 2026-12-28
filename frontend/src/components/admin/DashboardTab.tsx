@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { formatVnd, ORDER_STATUS_META } from "@/lib/format";
+import { formatShortDate, formatVnd, ORDER_STATUS_META } from "@/lib/format";
 
 export interface DashboardStats {
   totalRevenue: number;
@@ -16,7 +16,13 @@ export interface DashboardStats {
   lowStockAlerts: { variantId: number; sku: string; productName: string; variantSummary: string; availableStock: number; reservedStock: number }[];
 }
 
-export default function DashboardTab({ stats }: { stats: DashboardStats | null }) {
+export default function DashboardTab({
+  stats,
+  onJumpToLowStock
+}: {
+  stats: DashboardStats | null;
+  onJumpToLowStock?: (sku?: string) => void;
+}) {
   if (!stats) {
     return <div className="border border-neutral-200 bg-white p-10 text-center text-xs text-neutral-500">Đang tải số liệu...</div>;
   }
@@ -58,15 +64,15 @@ export default function DashboardTab({ stats }: { stats: DashboardStats | null }
             {stats.revenueLast7Days.map((d) => {
               const rev = Number(d.revenue || 0);
               const pct = rev > 0 ? Math.max(8, Math.round((rev / maxRev) * 100)) : 2;
-              const shortDate = d.date.slice(5); // MM-DD
+              const shortDate = formatShortDate(d.date);
               return (
                 <div key={d.date} className="h-full flex flex-col justify-end items-center gap-1.5 group">
-                  <div className="text-[10px] text-neutral-500 truncate max-w-full" title={`${d.date}: ${formatVnd(rev)} (${d.orderCount} đơn)`}>
+                  <div className="text-[10px] text-neutral-500 truncate max-w-full" title={`${shortDate}: ${formatVnd(rev)} (${d.orderCount} đơn)`}>
                     {rev > 0 ? formatVnd(rev) : "0₫"}
                   </div>
                   <div className="w-full flex-1 flex items-end justify-center">
                     <div
-                      title={`${d.date}: ${formatVnd(rev)} · ${d.orderCount} đơn`}
+                      title={`${shortDate}: ${formatVnd(rev)} · ${d.orderCount} đơn`}
                       className={`w-full max-w-[44px] transition-[height,background-color] duration-200 ${
                         rev > 0 ? "bg-black group-hover:bg-neutral-700" : "bg-neutral-200"
                       }`}
@@ -104,13 +110,29 @@ export default function DashboardTab({ stats }: { stats: DashboardStats | null }
       {/* Low Stock + Top Selling */}
       <div className="grid lg:grid-cols-2 gap-6">
         <div className="border border-neutral-200 p-5 bg-white">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-black mb-4">Cảnh báo tồn kho thấp (≤ 3)</h3>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-black">Cảnh báo tồn kho thấp (≤ 3)</h3>
+            {onJumpToLowStock && stats.lowStockAlerts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onJumpToLowStock()}
+                className="text-xs text-neutral-600 hover:text-black underline cursor-pointer"
+              >
+                Xem tất cả sắp hết hàng
+              </button>
+            )}
+          </div>
           {stats.lowStockAlerts.length === 0 ? (
             <div className="text-xs text-neutral-500">Không có SKU sắp hết hàng.</div>
           ) : (
             <div className="divide-y divide-neutral-200 text-xs">
               {stats.lowStockAlerts.map((item) => (
-                <div key={item.variantId} className="py-2.5 flex justify-between items-center gap-3">
+                <button
+                  key={item.variantId}
+                  type="button"
+                  onClick={() => onJumpToLowStock?.(item.sku)}
+                  className="w-full text-left py-2.5 px-1 -mx-1 hover:bg-[#FAFAFA] flex justify-between items-center gap-3 cursor-pointer"
+                >
                   <div>
                     <div className="font-medium text-black">{item.productName}</div>
                     <div className="text-neutral-500">{item.sku} · {item.variantSummary}</div>
@@ -119,7 +141,7 @@ export default function DashboardTab({ stats }: { stats: DashboardStats | null }
                     <span className="font-semibold text-black">Còn {item.availableStock}</span>
                     {item.reservedStock > 0 && <div className="text-[10px] text-neutral-500">Đang giữ: {item.reservedStock}</div>}
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}

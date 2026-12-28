@@ -422,6 +422,33 @@ class BusinessRulesIntegrationTest {
         }
     }
 
+    @Test
+    void testReturnRejectedOrderAllowsReviewAndDetailExposesFlashSalePrice() {
+        // 1. Product in active flash sale exposes flashSalePrice on detail
+        CatalogDtos.ProductDetailResponse mewDetail = catalogService.getProductDetail("mew-ex-151-165-sv151");
+        boolean hasFlashSaleVariant = mewDetail.variants().stream()
+                .anyMatch(v -> v.flashSalePrice() != null && v.flashSalePrice().compareTo(v.price()) < 0);
+        assertTrue(hasFlashSaleVariant);
+
+        // 2. Customer whose return request was rejected can still submit a review
+        User u = registerFreshCustomer("rejrev");
+        ProductVariant sleeves = variantRepository.findBySku("ACC-DS-MATTE-BLK").orElseThrow();
+        OrderDtos.OrderResponse ord = orderService.placeOrder(u.getId(), directOrderReq(sleeves.getId(), 1, "VIETQR", null, null, 0L));
+        orderService.handlePaymentWebhook("VIETQR", new OrderDtos.PaymentWebhookRequest(
+                ord.orderCode(), "PAY-REJREV", "IDEM-REJREV-" + ord.orderCode(), ord.grandTotal(), true, "{}"
+        ));
+        orderService.packOrder(ord.id(), new OrderDtos.PackingChecklistRequest(true, true, true, true, true, null, "OK"), "warehouse@pokevault.vn");
+        orderService.shipOrder(ord.id(), new OrderDtos.ShipOrderRequest("GHN", "GHNREJREV", null), "warehouse@pokevault.vn");
+        orderService.markDelivered(ord.id(), "warehouse@pokevault.vn");
+        AftersalesService.ReturnRequestResponse rr = aftersalesService.submitReturnRequest(u.getId(),
+                new AftersalesService.CreateReturnRequest(ord.id(), "DAMAGED_IN_TRANSIT", "Test", List.of("https://example.com/v.mp4"), "POKE_POINT", null, null, null));
+        aftersalesService.processReturnRequest(rr.id(), new AftersalesService.ProcessReturnRequest("REJECT", "Không đủ điều kiện", null, false), "cskh@pokevault.vn");
+
+        AftersalesService.ReviewResponse rev = assertDoesNotThrow(() -> aftersalesService.submitReview(u.getId(),
+                new AftersalesService.CreateReviewRequest(ord.items().get(0).id(), 4, "Sản phẩm đúng mô tả nhưng hộp hơi trầy nhẹ.", null, null)));
+        assertEquals(4, rev.rating());
+    }
+
     private User registerFreshCustomer(String prefix) {
         String email = prefix + "-" + UUID.randomUUID().toString().substring(0, 6) + "@test.vn";
         AuthDtos.AuthResponse res = authService.register(new AuthDtos.RegisterRequest(email, "Secret123!", "Test " + prefix, "0909123456"));

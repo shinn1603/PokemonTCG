@@ -80,6 +80,10 @@ export interface ProductVariant {
   reservedStock: number;
   active: boolean;
   summaryLabel: string;
+  flashSalePrice?: number;
+  flashSaleEndTime?: string;
+  flashSaleRemainingQuota?: number;
+  flashSaleMaxPerUser?: number;
 }
 
 export interface ProductSummary {

@@ -226,7 +226,7 @@ public class DataSeeder implements CommandLineRunner {
         fs.setName("Săn Deal Thẻ Hiếm Cuối Tuần");
         fs.setDescription("Giảm sốc số lượng có hạn cho thẻ SIR, Mew ex và phụ kiện bảo vệ thẻ!");
         fs.setStartTime(now.minusHours(2));
-        fs.setEndTime(now.plusHours(48));
+        fs.setEndTime(now.plusDays(7));
         fs.setActive(true);
         addFlashItem(fs, mew151.getVariants().get(0), 189_000, 10, 2);
         addFlashItem(fs, zapdos151.getVariants().get(0), 1_090_000, 5, 1);
@@ -453,6 +453,22 @@ public class DataSeeder implements CommandLineRunner {
                 productRepository.save(p);
             }
         }));
+
+        // Keep demo Flash Sale active if all flash sales expired so storefront demo always works
+        LocalDateTime now = LocalDateTime.now();
+        List<FlashSale> allSales = flashSaleRepository.findAllByOrderByStartTimeDesc();
+        boolean hasAnyActiveOrUpcoming = allSales.stream()
+                .anyMatch(s -> Boolean.TRUE.equals(s.getActive()) && s.getEndTime() != null && !s.getEndTime().isBefore(now));
+        if (!hasAnyActiveOrUpcoming) {
+            allSales.stream()
+                    .filter(s -> Boolean.TRUE.equals(s.getActive()) && "Săn Deal Thẻ Hiếm Cuối Tuần".equals(s.getName()))
+                    .findFirst()
+                    .ifPresent(demoSale -> {
+                        demoSale.setStartTime(now.minusHours(2));
+                        demoSale.setEndTime(now.plusDays(7));
+                        flashSaleRepository.save(demoSale);
+                    });
+        }
     }
 
     private User createUser(String email, String rawPass, String name, String phone, RoleName role) {

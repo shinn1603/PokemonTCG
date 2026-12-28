@@ -252,7 +252,7 @@ public class AftersalesService {
                 .orElseThrow(() -> new BusinessException("Bạn chỉ có thể đánh giá sản phẩm thuộc đơn hàng bạn đã mua"));
 
         OrderStatus st = item.getOrder().getStatus();
-        if (st != OrderStatus.DELIVERED && st != OrderStatus.COMPLETED) {
+        if (st != OrderStatus.DELIVERED && st != OrderStatus.COMPLETED && st != OrderStatus.RETURN_REJECTED) {
             throw new BusinessException("Chỉ được đánh giá sau khi đơn hàng đã giao thành công");
         }
         if (reviewRepository.existsByOrderItemId(item.getId())) {

@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Search, ShoppingBag, User, Scale, LogOut, LayoutDashboard } from "lucide-react";
+import { Search, ShoppingBag, User, Scale, LogOut, LayoutDashboard, X } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
 import { AutocompleteItem } from "@/lib/types";
@@ -92,12 +92,12 @@ function CategoryNavStrip() {
 
   return (
     <div className="border-t border-neutral-100 bg-white/80">
-      <div className="max-w-[1280px] mx-auto px-4">
+      <div className="max-w-[1280px] mx-auto px-4 relative">
         <nav
           ref={navRef}
           aria-label="Danh mục chính"
           onMouseLeave={() => setHoveredId(null)}
-          className="relative flex items-center gap-6 lg:gap-7 overflow-x-auto no-scrollbar h-11"
+          className="relative flex items-center gap-5 sm:gap-6 lg:gap-7 overflow-x-auto no-scrollbar h-11 pr-6 sm:pr-0"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = item.id === activeId;
@@ -116,7 +116,6 @@ function CategoryNavStrip() {
             );
           })}
 
-          {/* Sliding active/hover underline bar */}
           <span
             aria-hidden="true"
             className="absolute bottom-0 left-0 h-[2px] bg-black pointer-events-none transition-[transform,width,opacity] duration-[220ms] ease-out"
@@ -127,6 +126,8 @@ function CategoryNavStrip() {
             }}
           />
         </nav>
+        {/* Subtle right fade cue on narrow screens */}
+        <div aria-hidden="true" className="sm:hidden pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-white to-transparent" />
       </div>
     </div>
   );
@@ -137,9 +138,11 @@ export default function Navbar() {
   const { user, cart, compareIds, logout } = useApp();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<AutocompleteItem[]>([]);
+  const [searchedEmpty, setSearchedEmpty] = useState(false);
   const [openDrop, setOpenDrop] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
+  const desktopBoxRef = useRef<HTMLDivElement>(null);
+  const mobileBoxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -152,59 +155,129 @@ export default function Navbar() {
     const timer = setTimeout(async () => {
       if (query.trim().length < 2) {
         setSuggestions([]);
+        setSearchedEmpty(false);
         return;
       }
       try {
         const res = await apiFetch<AutocompleteItem[]>(`/api/v1/catalog/autocomplete?q=${encodeURIComponent(query.trim())}`);
-        setSuggestions(res.data || []);
+        const list = res.data || [];
+        setSuggestions(list);
+        setSearchedEmpty(list.length === 0);
         setOpenDrop(true);
       } catch {
         setSuggestions([]);
+        setSearchedEmpty(false);
       }
     }, 220);
     return () => clearTimeout(timer);
   }, [query]);
 
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const inDesktop = desktopBoxRef.current?.contains(target);
+      const inMobile = mobileBoxRef.current?.contains(target);
+      if (!inDesktop && !inMobile) {
         setOpenDrop(false);
       }
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenDrop(false);
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setOpenDrop(false);
-    router.push(`/products?q=${encodeURIComponent(query.trim())}`);
+    const trimmed = query.trim();
+    router.push(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : "/products");
+  };
+
+  const clearQuery = () => {
+    setQuery("");
+    setSuggestions([]);
+    setSearchedEmpty(false);
+    setOpenDrop(false);
   };
 
   const isStaff = user && ["ADMIN", "STAFF_WAREHOUSE", "STAFF_CSKH"].includes(user.role);
 
+  const renderSearchDropdown = () => {
+    if (!openDrop || (suggestions.length === 0 && !searchedEmpty)) return null;
+    return (
+      <div className="animate-dropdown-in absolute left-0 right-0 mt-1 bg-white border border-neutral-200 shadow-lg z-50">
+        {suggestions.length === 0 ? (
+          <div className="px-3.5 py-3 text-xs text-neutral-500">
+            Không tìm thấy sản phẩm cho &ldquo;{query.trim()}&rdquo;.
+          </div>
+        ) : (
+          <>
+            {suggestions.map((item) => (
+              <Link
+                key={item.id}
+                href={`/products/${item.slug}`}
+                onClick={() => setOpenDrop(false)}
+                className="flex items-center gap-3 px-3 py-2.5 hover:bg-[#FAFAFA] border-b border-neutral-100 transition-colors duration-150"
+              >
+                <img
+                  src={item.imageUrl || "https://images.pokemontcg.io/sv3pt5/symbol.png"}
+                  alt={item.name}
+                  className="w-10 h-10 object-contain bg-[#FAFAFA] border border-neutral-100 p-0.5 shrink-0"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-medium text-black truncate">{item.name}</div>
+                  <div className="text-[11px] text-neutral-500">{item.setName || item.productType}</div>
+                </div>
+                <div className="text-xs font-semibold text-black shrink-0">{formatVnd(item.minPrice)}</div>
+              </Link>
+            ))}
+            <button
+              type="button"
+              onClick={submitSearch}
+              className="w-full py-2 text-center text-[11px] font-medium text-neutral-600 hover:text-black hover:bg-[#FAFAFA] cursor-pointer"
+            >
+              Xem tất cả kết quả cho &ldquo;{query.trim()}&rdquo;
+            </button>
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
     <>
-      {/* Top Utility Bar — scrolls away cleanly so sticky header stays sleek */}
-      <div className="bg-black text-white text-[12px] py-1.5">
-        <div className="max-w-[1280px] mx-auto px-4 flex items-center justify-between gap-4">
+      {/* Top Utility Bar */}
+      <div className="bg-black text-white text-[11px] sm:text-[12px] py-1.5">
+        <div className="max-w-[1280px] mx-auto px-4 flex items-center justify-between gap-3">
           <div className="truncate text-neutral-300">
-            Hotline: 0901 234 567 &nbsp;|&nbsp; TP. Hồ Chí Minh
+            <span>Hotline: 0901 234 567</span>
+            <span className="hidden sm:inline">&nbsp;&nbsp;|&nbsp;&nbsp;TP. Hồ Chí Minh</span>
           </div>
-          <div className="flex items-center gap-4 shrink-0 text-neutral-300">
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0 text-neutral-300">
             <Link href="/vouchers" className="hover:text-white transition-colors duration-200 whitespace-nowrap">
               Mã giảm giá
             </Link>
-            <Link href="/account/points" className="hover:text-white transition-colors duration-200 whitespace-nowrap">
+            <Link href="/account/points" className="hover:text-white transition-colors duration-200 whitespace-nowrap hidden xs:inline sm:inline">
               Tích điểm
             </Link>
+            {isStaff && (
+              <Link href="/admin" className="hover:text-white transition-colors duration-200 whitespace-nowrap text-white font-medium">
+                Quản trị
+              </Link>
+            )}
             {user ? (
-              <Link href="/account" className="hover:text-white transition-colors duration-200 whitespace-nowrap">
+              <Link href="/account" className="hover:text-white transition-colors duration-200 whitespace-nowrap max-w-[110px] sm:max-w-none truncate">
                 {user.fullName}
               </Link>
             ) : (
               <Link href="/login" className="hover:text-white transition-colors duration-200 whitespace-nowrap">
-                Đăng nhập / Đăng ký
+                Đăng nhập
               </Link>
             )}
           </div>
@@ -217,7 +290,7 @@ export default function Navbar() {
           scrolled ? "shadow-[0_4px_20px_rgba(0,0,0,0.06)]" : ""
         }`}
       >
-        <div className="max-w-[1280px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-[1280px] mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <Link
             href="/"
             className="text-lg sm:text-xl font-black tracking-tight text-black shrink-0 uppercase whitespace-nowrap"
@@ -225,17 +298,27 @@ export default function Navbar() {
             POKÉVAULT
           </Link>
 
-          {/* Centered Search */}
-          <div ref={boxRef} className="relative flex-1 max-w-md">
+          {/* Desktop Centered Search */}
+          <div ref={desktopBoxRef} className="relative flex-1 max-w-md hidden md:block">
             <form onSubmit={submitSearch} className="relative">
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                onFocus={() => suggestions.length > 0 && setOpenDrop(true)}
+                onFocus={() => (suggestions.length > 0 || searchedEmpty) && setOpenDrop(true)}
                 placeholder="Tìm kiếm thẻ bài, Booster Box, PSA..."
                 aria-label="Tìm kiếm sản phẩm"
-                className="w-full pl-3.5 pr-9 py-1.5 border border-neutral-300 bg-[#FAFAFA] focus:bg-white focus:border-black text-[13px] transition-colors duration-200"
+                className="w-full pl-3.5 pr-14 py-1.5 border border-neutral-300 bg-[#FAFAFA] focus:bg-white focus:border-black text-[13px] transition-colors duration-200"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={clearQuery}
+                  aria-label="Xóa từ khóa"
+                  className="absolute right-8 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="submit"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-black cursor-pointer transition-colors duration-200"
@@ -244,34 +327,11 @@ export default function Navbar() {
                 <Search className="w-4 h-4" />
               </button>
             </form>
-
-            {openDrop && suggestions.length > 0 && (
-              <div className="animate-dropdown-in absolute left-0 right-0 mt-1 bg-white border border-neutral-200 shadow-lg z-50">
-                {suggestions.map((item) => (
-                  <Link
-                    key={item.id}
-                    href={`/products/${item.slug}`}
-                    onClick={() => setOpenDrop(false)}
-                    className="flex items-center gap-3 px-3 py-2.5 hover:bg-[#FAFAFA] border-b last:border-b-0 border-neutral-100 transition-colors duration-150"
-                  >
-                    <img
-                      src={item.imageUrl || "https://images.pokemontcg.io/sv3pt5/symbol.png"}
-                      alt={item.name}
-                      className="w-10 h-10 object-contain bg-[#FAFAFA] border border-neutral-100 p-0.5 shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs font-medium text-black truncate">{item.name}</div>
-                      <div className="text-[11px] text-neutral-500">{item.setName || item.productType}</div>
-                    </div>
-                    <div className="text-xs font-semibold text-black shrink-0">{formatVnd(item.minPrice)}</div>
-                  </Link>
-                ))}
-              </div>
-            )}
+            {renderSearchDropdown()}
           </div>
 
           {/* Utility Icons */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {compareIds.length > 0 && (
               <Link
                 href="/compare"
@@ -309,7 +369,7 @@ export default function Navbar() {
             )}
 
             {user ? (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5">
                 <Link
                   href="/account"
                   className="p-2 text-neutral-700 hover:text-black hover:bg-neutral-100 transition-colors duration-200 cursor-pointer"
@@ -335,6 +395,38 @@ export default function Navbar() {
               </Link>
             )}
           </div>
+        </div>
+
+        {/* Dedicated Full-Width Mobile Search Row */}
+        <div ref={mobileBoxRef} className="md:hidden px-4 pb-2.5 relative">
+          <form onSubmit={submitSearch} className="relative">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onFocus={() => (suggestions.length > 0 || searchedEmpty) && setOpenDrop(true)}
+              placeholder="Tìm kiếm thẻ bài, Booster Box, PSA..."
+              aria-label="Tìm kiếm sản phẩm"
+              className="w-full pl-3 pr-14 py-1.5 border border-neutral-300 bg-[#FAFAFA] focus:bg-white focus:border-black text-xs"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={clearQuery}
+                aria-label="Xóa từ khóa"
+                className="absolute right-8 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="submit"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-black cursor-pointer"
+              aria-label="Tìm kiếm"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          </form>
+          {renderSearchDropdown()}
         </div>
 
         {/* Dedicated Single-Line Category Bar with Animated Sliding Indicator */}

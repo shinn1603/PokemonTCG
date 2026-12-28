@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
 import { OrderRecord, ProductDetail, Voucher } from "@/lib/types";
+import { ROLE_LABEL } from "@/lib/format";
 import SlidingTabs, { TabOption } from "@/components/SlidingTabs";
 import DashboardTab, { DashboardStats } from "@/components/admin/DashboardTab";
 import OrdersTab from "@/components/admin/OrdersTab";
@@ -20,6 +21,7 @@ type AdminTabId = "dashboard" | "orders" | "catalog" | "promotions" | "aftersale
 export default function AdminPage() {
   const { user } = useApp();
   const [tab, setTab] = useState<AdminTabId>("dashboard");
+  const [catalogPreset, setCatalogPreset] = useState<{ search?: string; statusFilter?: "ALL" | "ACTIVE" | "HIDDEN" | "LOW_STOCK"; nonce: number } | null>(null);
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -31,6 +33,10 @@ export default function AdminPage() {
   const isStaff = user && ["ADMIN", "STAFF_WAREHOUSE", "STAFF_CSKH"].includes(user.role);
 
   useEffect(() => {
+    document.title = "Quản trị cửa hàng | PokéVault Store";
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
     if (user.role === "STAFF_WAREHOUSE") setTab("orders");
     if (user.role === "STAFF_CSKH") setTab("aftersales");
@@ -40,12 +46,14 @@ export default function AdminPage() {
     if (!user || !isStaff) return;
     if (user.role === "ADMIN") {
       apiFetch<DashboardStats>("/api/v1/admin/analytics/dashboard").then((r) => setStats(r.data)).catch(() => {});
-      apiFetch<ProductDetail[]>("/api/v1/admin/catalog/products").then((r) => setProducts(r.data || [])).catch(() => {});
       apiFetch<Voucher[]>("/api/v1/admin/vouchers").then((r) => setVouchers(r.data || [])).catch(() => {});
     }
     if (user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE") {
-      apiFetch<OrderRecord[]>("/api/v1/admin/orders").then((r) => setOrders(r.data || [])).catch(() => {});
+      apiFetch<ProductDetail[]>("/api/v1/admin/catalog/products").then((r) => setProducts(r.data || [])).catch(() => {});
     }
+    // All staff roles (ADMIN, STAFF_WAREHOUSE, STAFF_CSKH) can view orders; CSKH is read-only
+    apiFetch<OrderRecord[]>("/api/v1/admin/orders").then((r) => setOrders(r.data || [])).catch(() => {});
+
     if (user.role === "ADMIN" || user.role === "STAFF_CSKH") {
       apiFetch<AdminReturn[]>("/api/v1/admin/returns").then((r) => setReturns(r.data || [])).catch(() => {});
       apiFetch<ChatRoomItem[]>("/api/v1/admin/support/rooms").then((r) => setRooms(r.data || [])).catch(() => {});
@@ -61,7 +69,7 @@ export default function AdminPage() {
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="text-xl font-semibold text-black">Quản trị hệ thống</h1>
         <p className="text-sm text-neutral-500">Vui lòng đăng nhập bằng tài khoản quản trị, kho hoặc CSKH.</p>
-        <Link href="/login" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
+        <Link href="/login?redirect=/admin" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
           Đăng nhập
         </Link>
       </div>
@@ -72,10 +80,10 @@ export default function AdminPage() {
 
   const adminTabs: TabOption<AdminTabId>[] = [
     ...(user.role === "ADMIN" ? [{ id: "dashboard" as const, label: "Tổng quan" }] : []),
-    ...((user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE") ? [{ id: "orders" as const, label: `Đơn hàng (${orders.length})` }] : []),
-    ...((user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE") ? [{ id: "catalog" as const, label: user.role === "ADMIN" ? "Kho hàng" : "Nhật ký kho" }] : []),
+    { id: "orders" as const, label: `Đơn hàng (${orders.length})` },
+    ...((user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE") ? [{ id: "catalog" as const, label: "Kho hàng" }] : []),
     ...(user.role === "ADMIN" ? [{ id: "promotions" as const, label: "Khuyến mãi" }] : []),
-    ...((user.role === "ADMIN" || user.role === "STAFF_CSKH") ? [{ id: "aftersales" as const, label: `Đổi trả & Đánh giá` }] : []),
+    ...((user.role === "ADMIN" || user.role === "STAFF_CSKH") ? [{ id: "aftersales" as const, label: "Đổi trả & Đánh giá" }] : []),
     ...(user.role === "ADMIN" ? [{ id: "users" as const, label: "Người dùng" }] : []),
     ...((user.role === "ADMIN" || user.role === "STAFF_CSKH") ? [{ id: "blog" as const, label: "Blog & Bình luận" }] : []),
     ...((user.role === "ADMIN" || user.role === "STAFF_CSKH") ? [{ id: "support" as const, label: `Hỗ trợ (${unreadTotal > 0 ? `${unreadTotal} mới` : rooms.length})` }] : [])
@@ -85,18 +93,37 @@ export default function AdminPage() {
     <div className="max-w-[1280px] mx-auto px-4 py-8 space-y-7">
       <div className="space-y-4">
         <div>
-          <div className="text-[11px] uppercase tracking-wider text-neutral-500">{user.role}</div>
+          <div className="text-[11px] uppercase tracking-wider text-neutral-500">
+            {ROLE_LABEL[user.role] || user.role} · {user.fullName}
+          </div>
           <h1 className="text-2xl font-semibold text-black mt-0.5">Quản trị cửa hàng</h1>
         </div>
         <SlidingTabs tabs={adminTabs} activeId={tab} onChange={setTab} variant="underline" />
       </div>
 
-      {tab === "dashboard" && user.role === "ADMIN" && <DashboardTab stats={stats} />}
-      {tab === "orders" && (user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE") && (
-        <OrdersTab orders={orders} onReload={loadData} />
+      {tab === "dashboard" && user.role === "ADMIN" && (
+        <DashboardTab
+          stats={stats}
+          onJumpToLowStock={(sku) => {
+            setCatalogPreset({
+              search: sku || "",
+              statusFilter: sku ? "ALL" : "LOW_STOCK",
+              nonce: Date.now()
+            });
+            setTab("catalog");
+          }}
+        />
+      )}
+      {tab === "orders" && (
+        <OrdersTab orders={orders} onReload={loadData} readOnly={user.role === "STAFF_CSKH"} />
       )}
       {tab === "catalog" && (user.role === "ADMIN" || user.role === "STAFF_WAREHOUSE") && (
-        <CatalogTab products={products} onReload={loadData} warehouseOnly={user.role === "STAFF_WAREHOUSE"} />
+        <CatalogTab
+          products={products}
+          onReload={loadData}
+          warehouseOnly={user.role === "STAFF_WAREHOUSE"}
+          initialFilter={catalogPreset}
+        />
       )}
       {tab === "promotions" && user.role === "ADMIN" && (
         <PromotionsTab vouchers={vouchers} products={products} onReloadVouchers={loadData} />

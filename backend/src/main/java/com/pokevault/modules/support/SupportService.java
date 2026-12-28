@@ -186,7 +186,7 @@ public class SupportService {
         }
 
         // 3. Chính sách đổi trả / COD / hoàn tiền
-        if (msg.contains("đổi trả") || msg.contains("hoàn tiền") || msg.contains("cod") || msg.contains("ship") || msg.contains("vận chuyển")) {
+        if (msg.contains("đổi trả") || msg.contains("hoàn tiền") || msg.contains("cod") || msg.contains("ship") || msg.contains("vận chuyển") || msg.contains("giao hàng") || msg.contains("bao lâu")) {
             return new ChatbotResponse(
                     "Chính sách vận chuyển và đổi trả:\n- Hỗ trợ đổi trả trong 7 ngày với đơn có video mở hộp nếu giao sai hoặc hư hại.\n- COD áp dụng cho đơn hàng có sẵn từ 3.000.000₫ trở xuống. Đơn trên 3.000.000₫ hoặc hàng đặt trước thanh toán qua VietQR (giữ hàng 15 phút).\n- Nội thành TP.HCM và Hà Nội hỗ trợ giao hỏa tốc 2–4 giờ.",
                     List.of(),
@@ -197,7 +197,7 @@ public class SupportService {
         // 4. Cần gặp nhân viên
         if (msg.contains("nhân viên") || msg.contains("cskh") || msg.contains("khiếu nại") || msg.contains("lỗi đơn")) {
             return new ChatbotResponse(
-                    "Vui lòng chuyển sang mục \"Nhân viên\" để trao đổi trực tiếp với bộ phận hỗ trợ.",
+                    "Vui lòng chuyển sang mục \"Chat nhân viên\" để trao đổi trực tiếp với bộ phận hỗ trợ.",
                     List.of(),
                     true
             );

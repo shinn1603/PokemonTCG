@@ -106,6 +106,13 @@ public class PromotionService {
             List<CreateFlashSaleItemReq> items
     ) {}
 
+    public record UpdateFlashSaleRequest(
+            @NotBlank String name,
+            String description,
+            @NotNull LocalDateTime startTime,
+            @NotNull LocalDateTime endTime
+    ) {}
+
     public record PricedLineItem(ProductVariant variant, int quantity, BigDecimal effectiveUnitPrice, Long flashSaleItemId) {}
 
     public record VoucherEvaluation(Voucher voucher, BigDecimal discountAmount) {}
@@ -240,7 +247,7 @@ public class PromotionService {
             throw new BusinessException("Voucher " + v.getCode() + " không áp dụng cho sản phẩm trong giỏ hàng");
         }
         if (eligibleSubtotal.compareTo(v.getMinOrderAmount()) < 0) {
-            throw new BusinessException("Đơn hàng cần tối thiểu " + v.getMinOrderAmount().longValue() + "đ để dùng mã " + v.getCode());
+            throw new BusinessException("Đơn hàng cần tối thiểu " + formatVnd(v.getMinOrderAmount()) + " để dùng mã " + v.getCode());
         }
 
         BigDecimal discount;
@@ -267,7 +274,7 @@ public class PromotionService {
         }
         validateCommonVoucherRules(v, userId);
         if (subtotal.compareTo(v.getMinOrderAmount()) < 0) {
-            throw new BusinessException("Đơn hàng cần tối thiểu " + v.getMinOrderAmount().longValue() + "đ để áp mã freeship " + v.getCode());
+            throw new BusinessException("Đơn hàng cần tối thiểu " + formatVnd(v.getMinOrderAmount()) + " để áp mã freeship " + v.getCode());
         }
         BigDecimal discount = v.getDiscountValue().min(shippingFee);
         return new VoucherEvaluation(v, discount);
@@ -314,8 +321,9 @@ public class PromotionService {
 
     @Transactional(readOnly = true)
     public List<FlashSaleResponse> listFlashSales() {
+        LocalDateTime now = LocalDateTime.now();
         return flashSaleRepository.findAllByOrderByStartTimeDesc().stream()
-                .filter(fs -> Boolean.TRUE.equals(fs.getActive()))
+                .filter(fs -> Boolean.TRUE.equals(fs.getActive()) && fs.getEndTime() != null && !fs.getEndTime().isBefore(now))
                 .map(this::toFlashSaleResponse)
                 .toList();
     }
@@ -347,6 +355,20 @@ public class PromotionService {
         }
         flashSaleRepository.delete(fs);
         return Map.of("softDeleted", false, "message", "Đã xóa đợt Flash Sale");
+    }
+
+    @Transactional
+    public FlashSaleResponse updateFlashSale(Long id, UpdateFlashSaleRequest req) {
+        if (req.endTime().isBefore(req.startTime())) {
+            throw new BusinessException("Thời gian kết thúc Flash Sale phải sau thời gian bắt đầu");
+        }
+        FlashSale fs = flashSaleRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đợt Flash Sale #" + id));
+        fs.setName(req.name().trim());
+        fs.setDescription(req.description());
+        fs.setStartTime(req.startTime());
+        fs.setEndTime(req.endTime());
+        return toFlashSaleResponse(flashSaleRepository.save(fs));
     }
 
     @Transactional
@@ -466,5 +488,10 @@ public class PromotionService {
         }).toList();
         return new FlashSaleResponse(fs.getId(), fs.getName(), fs.getDescription(),
                 fs.getStartTime(), fs.getEndTime(), fs.getActive(), fs.getStatusLabel(), items);
+    }
+
+    private String formatVnd(BigDecimal amount) {
+        if (amount == null) return "0₫";
+        return String.format(java.util.Locale.forLanguageTag("vi-VN"), "%,d₫", amount.longValue());
     }
 }

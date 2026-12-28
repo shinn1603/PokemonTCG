@@ -13,6 +13,7 @@ export default function ComparePage() {
   const [items, setItems] = useState<ProductDetail[]>([]);
 
   useEffect(() => {
+    document.title = "So sánh sản phẩm | PokéVault Store";
     if (compareIds.length === 0) {
       setItems([]);
       return;
@@ -51,7 +52,7 @@ export default function ComparePage() {
           <table className="w-full text-sm text-left">
             <thead>
               <tr className="border-b border-neutral-200 bg-[#FAFAFA]">
-                <th className="p-4 w-44 text-xs font-semibold uppercase text-neutral-500">Thuộc tính</th>
+                <th className="p-4 w-36 sm:w-44 text-xs font-semibold uppercase text-neutral-500 sticky left-0 bg-[#FAFAFA] z-10 border-r border-neutral-200">Thuộc tính</th>
                 {items.map((p) => (
                   <th key={p.id} className="p-4 min-w-[220px] align-top border-l border-neutral-200">
                     <div className="flex flex-col items-center text-center gap-2">
@@ -69,7 +70,7 @@ export default function ComparePage() {
             </thead>
             <tbody className="divide-y divide-neutral-200 text-xs">
               <tr>
-                <td className="p-4 font-medium text-neutral-600">Giá từ</td>
+                <td className="p-4 font-medium text-neutral-600 sticky left-0 bg-white z-10 border-r border-neutral-200">Giá từ</td>
                 {items.map((p) => {
                   const minPrice =
                     p.minPrice && p.minPrice > 0
@@ -85,7 +86,7 @@ export default function ComparePage() {
                 })}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-neutral-600">Danh mục</td>
+                <td className="p-4 font-medium text-neutral-600 sticky left-0 bg-white z-10 border-r border-neutral-200">Danh mục</td>
                 {items.map((p) => (
                   <td key={p.id} className="p-4 text-center border-l border-neutral-200">
                     {PRODUCT_TYPE_LABEL[p.productType]}
@@ -93,13 +94,13 @@ export default function ComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-neutral-600">Bộ mở rộng</td>
+                <td className="p-4 font-medium text-neutral-600 sticky left-0 bg-white z-10 border-r border-neutral-200">Bộ mở rộng</td>
                 {items.map((p) => (
                   <td key={p.id} className="p-4 text-center border-l border-neutral-200">{p.set?.name || "—"}</td>
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-neutral-600">Số thẻ / Độ hiếm</td>
+                <td className="p-4 font-medium text-neutral-600 sticky left-0 bg-white z-10 border-r border-neutral-200">Số thẻ / Độ hiếm</td>
                 {items.map((p) => (
                   <td key={p.id} className="p-4 text-center border-l border-neutral-200">
                     {p.cardMetadata ? `#${p.cardMetadata.cardNumber} · ${p.cardMetadata.rarity}` : "—"}
@@ -107,7 +108,7 @@ export default function ComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-neutral-600">Phân loại</td>
+                <td className="p-4 font-medium text-neutral-600 sticky left-0 bg-white z-10 border-r border-neutral-200">Phân loại</td>
                 {items.map((p) => (
                   <td key={p.id} className="p-4 border-l border-neutral-200">
                     <div className="space-y-1.5">
@@ -122,7 +123,7 @@ export default function ComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-neutral-600">Thao tác</td>
+                <td className="p-4 font-medium text-neutral-600 sticky left-0 bg-white z-10 border-r border-neutral-200">Thao tác</td>
                 {items.map((p) => {
                   const v = p.variants.find((x) => x.availableStock > 0) || p.variants[0];
                   return (

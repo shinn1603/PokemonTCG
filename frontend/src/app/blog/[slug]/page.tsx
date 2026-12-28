@@ -14,18 +14,25 @@ export default function BlogDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const { user, toast } = useApp();
   const [post, setPost] = useState<BlogPostDetail | null>(null);
+  const [loading, setLoading] = useState(true);
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
 
   const load = () => {
     if (!slug) return;
+    setLoading(true);
     apiFetch<BlogPostDetail>(`/api/v1/blog/posts/${slug}`)
-      .then((r) => setPost(r.data))
-      .catch(() => {});
+      .then((r) => {
+        setPost(r.data);
+        document.title = `${r.data.title} | PokéVault Store`;
+      })
+      .catch(() => setPost(null))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
   const submitComment = async (e: React.FormEvent) => {
@@ -47,8 +54,19 @@ export default function BlogDetailPage() {
     }
   };
 
-  if (!post) {
+  if (loading) {
     return <div className="max-w-4xl mx-auto px-4 py-16 text-center text-xs text-neutral-500">Đang tải bài viết...</div>;
+  }
+
+  if (!post) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16 text-center space-y-4">
+        <p className="text-sm text-neutral-600">Không tìm thấy bài viết hoặc bài viết đã bị gỡ.</p>
+        <Link href="/blog" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
+          Quay lại trang Tin tức
+        </Link>
+      </div>
+    );
   }
 
   return (
@@ -90,9 +108,13 @@ export default function BlogDetailPage() {
         {post.tags?.length > 0 && (
           <div className="flex flex-wrap gap-2 pt-5 border-t border-neutral-200">
             {post.tags.map((t) => (
-              <span key={t} className="px-2.5 py-1 bg-[#FAFAFA] border border-neutral-200 text-neutral-600 text-xs">
+              <Link
+                key={t}
+                href={`/blog?q=${encodeURIComponent(t)}`}
+                className="px-2.5 py-1 bg-[#FAFAFA] border border-neutral-200 hover:border-black text-neutral-700 hover:text-black text-xs transition-colors"
+              >
                 #{t}
-              </span>
+              </Link>
             ))}
           </div>
         )}
@@ -125,14 +147,14 @@ export default function BlogDetailPage() {
             />
             <button
               disabled={sending}
-              className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide"
+              className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide cursor-pointer"
             >
               {sending ? "Đang gửi..." : "Gửi bình luận"}
             </button>
           </form>
         ) : (
           <div className="p-4 bg-[#FAFAFA] border border-neutral-200 text-xs text-neutral-600">
-            <Link href="/login" className="text-black font-medium underline">Đăng nhập</Link> để bình luận bài viết.
+            <Link href={`/login?redirect=${encodeURIComponent(`/blog/${slug}`)}`} className="text-black font-medium underline">Đăng nhập</Link> để bình luận bài viết.
           </div>
         )}
 

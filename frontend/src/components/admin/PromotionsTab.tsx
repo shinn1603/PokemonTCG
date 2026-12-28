@@ -3,7 +3,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { FlashSale, ProductDetail, Voucher } from "@/lib/types";
-import { formatDateTime, formatVnd } from "@/lib/format";
+import {
+  FLASH_SALE_STATUS_LABEL,
+  formatDateTime,
+  formatVnd,
+  VOUCHER_SCOPE_LABEL,
+  VOUCHER_TYPE_LABEL
+} from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 import SlidingTabs from "@/components/SlidingTabs";
 
@@ -36,6 +42,7 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
     endDate: toLocalDateTimeInput(nextMonth)
   });
 
+  const [editingFsId, setEditingFsId] = useState<number | null>(null);
   const [fsForm, setFsForm] = useState({
     name: "",
     description: "",
@@ -69,6 +76,17 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
       startDate: toLocalDateTimeInput(new Date()),
       endDate: toLocalDateTimeInput(new Date(Date.now() + 30 * 86400000))
     });
+  };
+
+  const resetFsForm = () => {
+    setEditingFsId(null);
+    setFsForm({
+      name: "",
+      description: "",
+      startTime: toLocalDateTimeInput(new Date()),
+      endTime: toLocalDateTimeInput(new Date(Date.now() + 2 * 86400000))
+    });
+    setFsItems([]);
   };
 
   const saveVoucher = async (e: React.FormEvent) => {
@@ -129,27 +147,41 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
     setFsItems((prev) => [...prev, { variantId: String(allVariants[0].id), salePrice: 99000, totalQuota: 10, maxPerUser: 1 }]);
   };
 
-  const createFlashSale = async (e: React.FormEvent) => {
+  const saveFlashSale = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiFetch("/api/v1/admin/flash-sales", {
-        method: "POST",
-        body: JSON.stringify({
-          name: fsForm.name,
-          description: fsForm.description,
-          startTime: fsForm.startTime.length === 16 ? fsForm.startTime + ":00" : fsForm.startTime,
-          endTime: fsForm.endTime.length === 16 ? fsForm.endTime + ":00" : fsForm.endTime,
-          items: fsItems.map((it) => ({
-            variantId: Number(it.variantId),
-            salePrice: Number(it.salePrice),
-            totalQuota: Number(it.totalQuota),
-            maxPerUser: Number(it.maxPerUser)
-          }))
-        })
-      });
-      toast("Đã tạo đợt Flash Sale mới.");
-      setFsForm({ ...fsForm, name: "", description: "" });
-      setFsItems([]);
+      const startTime = fsForm.startTime.length === 16 ? fsForm.startTime + ":00" : fsForm.startTime;
+      const endTime = fsForm.endTime.length === 16 ? fsForm.endTime + ":00" : fsForm.endTime;
+      if (editingFsId) {
+        await apiFetch(`/api/v1/admin/flash-sales/${editingFsId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            name: fsForm.name,
+            description: fsForm.description,
+            startTime,
+            endTime
+          })
+        });
+        toast("Đã cập nhật / gia hạn đợt Flash Sale.");
+      } else {
+        await apiFetch("/api/v1/admin/flash-sales", {
+          method: "POST",
+          body: JSON.stringify({
+            name: fsForm.name,
+            description: fsForm.description,
+            startTime,
+            endTime,
+            items: fsItems.map((it) => ({
+              variantId: Number(it.variantId),
+              salePrice: Number(it.salePrice),
+              totalQuota: Number(it.totalQuota),
+              maxPerUser: Number(it.maxPerUser)
+            }))
+          })
+        });
+        toast("Đã tạo đợt Flash Sale mới.");
+      }
+      resetFsForm();
       loadFlashSales();
     } catch (err: unknown) {
       toast((err as Error).message, "error");
@@ -171,6 +203,7 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
     try {
       const res = await apiFetch(`/api/v1/admin/flash-sales/${fs.id}`, { method: "DELETE" });
       toast(res.message);
+      if (editingFsId === fs.id) resetFsForm();
       loadFlashSales();
     } catch (err: unknown) {
       toast((err as Error).message, "error");
@@ -199,12 +232,12 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
             <select value={vForm.voucherType} onChange={(e) => setVForm({ ...vForm, voucherType: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
               <option value="FIXED_AMOUNT">Giảm trực tiếp (VNĐ)</option>
               <option value="PERCENTAGE">Giảm theo %</option>
-              <option value="FREE_SHIPPING">Giảm phí vận chuyển</option>
+              <option value="FREE_SHIPPING">Miễn phí vận chuyển</option>
             </select>
             <div className="grid grid-cols-2 gap-2">
               <select value={vForm.scopeType} onChange={(e) => setVForm({ ...vForm, scopeType: e.target.value })} className="px-2 py-2 border border-neutral-300 bg-white">
-                <option value="ALL">Toàn shop</option>
-                <option value="PRODUCT_TYPE">Theo loại SP</option>
+                <option value="ALL">Toàn cửa hàng</option>
+                <option value="PRODUCT_TYPE">Theo danh mục</option>
                 <option value="SET">Theo mã Set</option>
               </select>
               {vForm.scopeType !== "ALL" && (
@@ -240,15 +273,17 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
                 <div>
                   <div className="font-semibold text-sm text-black">{v.code} — {v.title}</div>
                   <div className="text-neutral-500 mt-0.5">
-                    {v.voucherType} · Phạm vi: {v.scopeType}{v.scopeValue ? ` (${v.scopeValue})` : ""} · Đã dùng: {v.usedCount}/{v.usageLimit} · Đơn từ: {formatVnd(v.minOrderAmount)}
+                    {VOUCHER_TYPE_LABEL[v.voucherType] || v.voucherType} · Phạm vi: {VOUCHER_SCOPE_LABEL[v.scopeType] || v.scopeType}
+                    {v.scopeValue ? ` (${v.scopeValue})` : ""} · Đã dùng: {v.usedCount}/{v.usageLimit} · Đơn từ: {formatVnd(v.minOrderAmount)}
                   </div>
                   <div className="text-[11px] text-neutral-400 mt-0.5">{formatDateTime(v.startDate)} → {formatDateTime(v.endDate)}</div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button onClick={() => toggleVoucher(v.id)} className={`px-2.5 py-1 border text-[11px] font-medium cursor-pointer ${v.active ? "border-black text-black bg-white" : "border-neutral-300 text-neutral-500 bg-neutral-100"}`}>
+                  <button type="button" onClick={() => toggleVoucher(v.id)} className={`px-2.5 py-1 border text-[11px] font-medium cursor-pointer ${v.active ? "border-black text-black bg-white" : "border-neutral-300 text-neutral-500 bg-neutral-100"}`}>
                     {v.active ? "Đang bật" : "Tạm ngưng"}
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setEditingVoucherId(v.id);
                       setVForm({
@@ -263,7 +298,7 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
                   >
                     Sửa
                   </button>
-                  <button onClick={() => deleteVoucher(v)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">
+                  <button type="button" onClick={() => deleteVoucher(v)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">
                     Xóa
                   </button>
                 </div>
@@ -275,32 +310,45 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
 
       {subTab === "flashsales" && (
         <div className="space-y-6 animate-tab-panel">
-          <form onSubmit={createFlashSale} className="bg-[#FAFAFA] border border-neutral-200 p-5 space-y-3 text-xs">
-            <h3 className="font-semibold text-sm text-black uppercase tracking-wide">Tạo đợt Flash Sale mới</h3>
+          <form onSubmit={saveFlashSale} className="bg-[#FAFAFA] border border-neutral-200 p-5 space-y-3 text-xs">
+            <h3 className="font-semibold text-sm text-black uppercase tracking-wide">
+              {editingFsId ? "Sửa / Gia hạn đợt Flash Sale" : "Tạo đợt Flash Sale mới"}
+            </h3>
             <div className="grid sm:grid-cols-2 gap-3">
               <input required placeholder="Tên chương trình" value={fsForm.name} onChange={(e) => setFsForm({ ...fsForm, name: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white" />
               <input placeholder="Mô tả" value={fsForm.description} onChange={(e) => setFsForm({ ...fsForm, description: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white" />
               <label className="space-y-1"><span className="text-[10px] text-neutral-500">Bắt đầu</span><input type="datetime-local" required value={fsForm.startTime} onChange={(e) => setFsForm({ ...fsForm, startTime: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" /></label>
               <label className="space-y-1"><span className="text-[10px] text-neutral-500">Kết thúc</span><input type="datetime-local" required value={fsForm.endTime} onChange={(e) => setFsForm({ ...fsForm, endTime: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" /></label>
             </div>
-            <div className="space-y-2 pt-2">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-black">Danh sách sản phẩm áp dụng ({fsItems.length})</span>
-                <button type="button" onClick={addFsRow} className="px-3 py-1 border border-black bg-white hover:bg-neutral-100 cursor-pointer">+ Thêm SKU</button>
-              </div>
-              {fsItems.map((it, idx) => (
-                <div key={idx} className="grid sm:grid-cols-12 gap-2 items-center">
-                  <select value={it.variantId} onChange={(e) => setFsItems((arr) => arr.map((x, i) => i === idx ? { ...x, variantId: e.target.value } : x))} className="sm:col-span-5 px-2 py-2 border border-neutral-300 bg-white">
-                    {allVariants.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-                  </select>
-                  <input type="number" min={1000} placeholder="Giá sale" value={it.salePrice} onChange={(e) => setFsItems((arr) => arr.map((x, i) => i === idx ? { ...x, salePrice: Number(e.target.value) } : x))} className="sm:col-span-2 px-2 py-2 border border-neutral-300 bg-white" />
-                  <input type="number" min={1} placeholder="Số suất" value={it.totalQuota} onChange={(e) => setFsItems((arr) => arr.map((x, i) => i === idx ? { ...x, totalQuota: Number(e.target.value) } : x))} className="sm:col-span-2 px-2 py-2 border border-neutral-300 bg-white" />
-                  <input type="number" min={1} placeholder="Tối đa/khách" value={it.maxPerUser} onChange={(e) => setFsItems((arr) => arr.map((x, i) => i === idx ? { ...x, maxPerUser: Number(e.target.value) } : x))} className="sm:col-span-2 px-2 py-2 border border-neutral-300 bg-white" />
-                  <button type="button" onClick={() => setFsItems((arr) => arr.filter((_, i) => i !== idx))} className="sm:col-span-1 py-2 border border-red-200 text-red-700 cursor-pointer">×</button>
+            {!editingFsId && (
+              <div className="space-y-2 pt-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-black">Danh sách sản phẩm áp dụng ({fsItems.length})</span>
+                  <button type="button" onClick={addFsRow} className="px-3 py-1 border border-black bg-white hover:bg-neutral-100 cursor-pointer">+ Thêm SKU</button>
                 </div>
-              ))}
+                {fsItems.map((it, idx) => (
+                  <div key={idx} className="grid sm:grid-cols-12 gap-2 items-center">
+                    <select value={it.variantId} onChange={(e) => setFsItems((arr) => arr.map((x, i) => i === idx ? { ...x, variantId: e.target.value } : x))} className="sm:col-span-5 px-2 py-2 border border-neutral-300 bg-white">
+                      {allVariants.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                    </select>
+                    <input type="number" min={1000} placeholder="Giá sale" value={it.salePrice} onChange={(e) => setFsItems((arr) => arr.map((x, i) => i === idx ? { ...x, salePrice: Number(e.target.value) } : x))} className="sm:col-span-2 px-2 py-2 border border-neutral-300 bg-white" />
+                    <input type="number" min={1} placeholder="Số suất" value={it.totalQuota} onChange={(e) => setFsItems((arr) => arr.map((x, i) => i === idx ? { ...x, totalQuota: Number(e.target.value) } : x))} className="sm:col-span-2 px-2 py-2 border border-neutral-300 bg-white" />
+                    <input type="number" min={1} placeholder="Tối đa/khách" value={it.maxPerUser} onChange={(e) => setFsItems((arr) => arr.map((x, i) => i === idx ? { ...x, maxPerUser: Number(e.target.value) } : x))} className="sm:col-span-2 px-2 py-2 border border-neutral-300 bg-white" />
+                    <button type="button" onClick={() => setFsItems((arr) => arr.filter((_, i) => i !== idx))} className="sm:col-span-1 py-2 border border-red-200 text-red-700 cursor-pointer">×</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white font-medium uppercase cursor-pointer">
+                {editingFsId ? "Lưu gia hạn" : "Tạo Flash Sale"}
+              </button>
+              {editingFsId && (
+                <button type="button" onClick={resetFsForm} className="px-4 py-2.5 border border-neutral-300 bg-white hover:border-black cursor-pointer">
+                  Hủy
+                </button>
+              )}
             </div>
-            <button className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white font-medium uppercase cursor-pointer">Tạo Flash Sale</button>
           </form>
 
           <div className="space-y-3">
@@ -309,13 +357,31 @@ export default function PromotionsTab({ vouchers, products, onReloadVouchers }: 
                 <div className="flex flex-wrap justify-between items-center gap-2">
                   <div>
                     <div className="font-semibold text-sm text-black">{fs.name}</div>
-                    <div className="text-neutral-500">{formatDateTime(fs.startTime)} → {formatDateTime(fs.endTime)} · Trạng thái: {fs.status}</div>
+                    <div className="text-neutral-500">
+                      {formatDateTime(fs.startTime)} → {formatDateTime(fs.endTime)} · Trạng thái:{" "}
+                      <strong className="text-black">{FLASH_SALE_STATUS_LABEL[fs.status] || fs.status}</strong>
+                    </div>
                   </div>
-                  <div className="flex gap-1.5">
-                    <button onClick={() => toggleFlashSale(fs.id)} className={`px-2.5 py-1 border text-[11px] font-medium cursor-pointer ${fs.active !== false ? "border-black text-black" : "border-neutral-300 text-neutral-500 bg-neutral-100"}`}>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingFsId(fs.id);
+                        setFsForm({
+                          name: fs.name,
+                          description: fs.description || "",
+                          startTime: toInputDateTime(fs.startTime),
+                          endTime: toInputDateTime(fs.endTime)
+                        });
+                      }}
+                      className="px-2.5 py-1 border border-neutral-300 hover:border-black cursor-pointer"
+                    >
+                      Sửa / Gia hạn
+                    </button>
+                    <button type="button" onClick={() => toggleFlashSale(fs.id)} className={`px-2.5 py-1 border text-[11px] font-medium cursor-pointer ${fs.active !== false ? "border-black text-black" : "border-neutral-300 text-neutral-500 bg-neutral-100"}`}>
                       {fs.active !== false ? "Đang bật" : "Tạm ngưng"}
                     </button>
-                    <button onClick={() => deleteFlashSale(fs)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">
+                    <button type="button" onClick={() => deleteFlashSale(fs)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">
                       Xóa
                     </button>
                   </div>

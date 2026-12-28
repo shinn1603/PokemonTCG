@@ -10,13 +10,16 @@ import {
   ExternalLink,
   Share2,
   Star,
-  Check
+  Check,
+  Clock,
+  Loader2
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { ProductDetail, ProductSummary, ProductVariant } from "@/lib/types";
-import { formatDateTime, formatVnd, PRODUCT_TYPE_LABEL } from "@/lib/format";
+import { PageResponse, ProductDetail, ProductSummary, ProductVariant } from "@/lib/types";
+import { formatCountdown, formatDateTime, formatVnd, PRODUCT_TYPE_LABEL } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 import SlidingTabs from "@/components/SlidingTabs";
+import ProductCard from "@/components/ProductCard";
 
 const IMAGE_TYPE_LABEL: Record<string, string> = {
   STOCK_ART: "Ảnh mẫu",
@@ -45,33 +48,54 @@ interface ReviewItem {
 export default function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
-  const { user, addToCart, toggleCompare, toast } = useApp();
+  const { user, addToCart, toggleCompare, compareIds, toast } = useApp();
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
   const [qty, setQty] = useState(1);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const [related, setRelated] = useState<ProductSummary[]>([]);
   const [wishlisted, setWishlisted] = useState(false);
   const [activeImageUrl, setActiveImageUrl] = useState<string>("");
   const [copiedLink, setCopiedLink] = useState(false);
+  const [addingCart, setAddingCart] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detailTab, setDetailTab] = useState<"desc" | "specs" | "reviews">("desc");
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     if (!slug) return;
     setLoading(true);
     apiFetch<ProductDetail>(`/api/v1/catalog/products/${slug}`)
       .then((res) => {
-        setProduct(res.data);
-        setActiveImageUrl(res.data.baseImageUrl || res.data.images?.[0]?.url || "https://images.pokemontcg.io/sv3pt5/symbol.png");
-        const firstAvail = res.data.variants.find((v) => v.availableStock > 0) || res.data.variants[0] || null;
+        const prod = res.data;
+        setProduct(prod);
+        document.title = `${prod.name} | PokéVault Store`;
+        setActiveImageUrl(prod.baseImageUrl || prod.images?.[0]?.url || "https://images.pokemontcg.io/sv3pt5/symbol.png");
+        const flashAvail = prod.variants.find((v) => v.active && v.availableStock > 0 && v.flashSalePrice != null);
+        const firstAvail = flashAvail || prod.variants.find((v) => v.active && v.availableStock > 0) || prod.variants[0] || null;
         setSelectedVariant(firstAvail);
-        return apiFetch<ReviewItem[]>(`/api/v1/reviews/product/${res.data.id}`);
+        setQty(1);
+
+        const relQuery = prod.set?.id
+          ? `/api/v1/catalog/products?setId=${prod.set.id}&size=5`
+          : `/api/v1/catalog/products?productType=${prod.productType}&size=5`;
+        apiFetch<PageResponse<ProductSummary>>(relQuery)
+          .then((r) => setRelated((r.data.items || []).filter((x) => x.id !== prod.id).slice(0, 4)))
+          .catch(() => setRelated([]));
+
+        return apiFetch<ReviewItem[]>(`/api/v1/reviews/product/${prod.id}`);
       })
       .then((revRes) => setReviews(revRes.data || []))
-      .catch(() => {})
+      .catch(() => setProduct(null))
       .finally(() => setLoading(false));
   }, [slug]);
+
+  useEffect(() => {
+    if (!selectedVariant?.flashSaleEndTime) return;
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [selectedVariant?.flashSaleEndTime]);
 
   useEffect(() => {
     if (!user || !product) {
@@ -87,7 +111,8 @@ export default function ProductDetailPage() {
 
   const handleToggleWishlist = async () => {
     if (!user) {
-      toast("Vui lòng đăng nhập để lưu sản phẩm yêu thích.", "error");
+      router.push(`/login?redirect=${encodeURIComponent(`/products/${slug}`)}`);
+      toast("Vui lòng đăng nhập để lưu sản phẩm yêu thích.", "info");
       return;
     }
     if (!product) return;
@@ -97,6 +122,30 @@ export default function ProductDetailPage() {
       toast(res.data.wishlisted ? "Đã thêm vào danh sách yêu thích." : "Đã bỏ khỏi danh sách yêu thích.", "info");
     } catch (e: unknown) {
       toast((e as Error).message, "error");
+    }
+  };
+
+  const handleBuyNow = () => {
+    if (!selectedVariant || selectedVariant.availableStock <= 0) return;
+    if (!user) {
+      toast("Vui lòng đăng nhập để tiến hành mua ngay.", "info");
+      router.push(`/login?redirect=${encodeURIComponent(`/products/${slug}`)}`);
+      return;
+    }
+    sessionStorage.setItem(
+      "pv_checkout_direct_items",
+      JSON.stringify([{ variantId: selectedVariant.id, quantity: qty }])
+    );
+    router.push("/checkout?mode=selected");
+  };
+
+  const handleAddToCart = async () => {
+    if (!selectedVariant || addingCart) return;
+    setAddingCart(true);
+    try {
+      await addToCart(selectedVariant.id, qty);
+    } finally {
+      setAddingCart(false);
     }
   };
 
@@ -145,10 +194,28 @@ export default function ProductDetailPage() {
     );
   }
 
-  const outOfStock = !selectedVariant || selectedVariant.availableStock <= 0;
+  const maxStock = selectedVariant?.availableStock || 0;
+  const outOfStock = !selectedVariant || maxStock <= 0;
+  const isFlashSale =
+    selectedVariant?.flashSalePrice != null &&
+    selectedVariant.flashSalePrice < selectedVariant.price &&
+    (!selectedVariant.flashSaleEndTime || new Date(selectedVariant.flashSaleEndTime).getTime() > nowMs);
+
+  const effectivePrice = isFlashSale ? selectedVariant!.flashSalePrice! : selectedVariant?.price;
+  const strikePrice = isFlashSale
+    ? selectedVariant!.price
+    : selectedVariant?.originalPrice && selectedVariant.originalPrice > selectedVariant.price
+    ? selectedVariant.originalPrice
+    : null;
+  const discountPct =
+    strikePrice && effectivePrice && strikePrice > effectivePrice
+      ? Math.round(((strikePrice - effectivePrice) / strikePrice) * 100)
+      : 0;
+
   const actualReviewCount = reviews.length;
   const actualRatingAvg =
     actualReviewCount > 0 ? reviews.reduce((s, r) => s + r.rating, 0) / actualReviewCount : null;
+  const isCompared = compareIds.includes(product.id);
 
   const gallery = (() => {
     const seen = new Set<string>();
@@ -180,14 +247,21 @@ export default function ProductDetailPage() {
       </div>
 
       {/* Main Two-Column Product Block */}
-      <div className="grid lg:grid-cols-2 gap-10 items-start">
+      <div className="grid lg:grid-cols-2 gap-8 lg:gap-10 items-start">
         <div className="space-y-3">
-          <div className="bg-[#FAFAFA] border border-neutral-200 aspect-square flex flex-col items-center justify-center p-10 relative">
-            {product.preorder && (
-              <span className="absolute top-4 left-4 px-2.5 py-1 bg-black text-white text-[11px] font-medium">
-                Sắp về {product.expectedReleaseDate ? `· ${product.expectedReleaseDate}` : ""}
-              </span>
-            )}
+          <div className="bg-[#FAFAFA] border border-neutral-200 aspect-square flex flex-col items-center justify-center p-8 sm:p-10 relative">
+            <div className="absolute top-4 left-4 flex flex-col gap-1.5">
+              {isFlashSale && (
+                <span className="px-2.5 py-1 bg-black text-white text-[11px] font-medium">
+                  Flash Sale -{discountPct}%
+                </span>
+              )}
+              {product.preorder && (
+                <span className="px-2.5 py-1 bg-black text-white text-[11px] font-medium">
+                  Sắp về {product.expectedReleaseDate ? `· ${product.expectedReleaseDate}` : ""}
+                </span>
+              )}
+            </div>
             <img
               src={displayedImg}
               alt={product.name}
@@ -255,11 +329,35 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
+          {/* Active Flash Sale Banner */}
+          {isFlashSale && selectedVariant && (
+            <div className="bg-black text-white px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-medium">
+                <span className="uppercase tracking-wider">Flash Sale</span>
+                <span className="text-neutral-300">·</span>
+                <span className="text-neutral-300">
+                  Còn {selectedVariant.flashSaleRemainingQuota} suất (tối đa {selectedVariant.flashSaleMaxPerUser}/khách)
+                </span>
+              </div>
+              {selectedVariant.flashSaleEndTime && (
+                <div className="inline-flex items-center gap-1.5 text-neutral-200 tabular-nums">
+                  <Clock className="w-3.5 h-3.5" />
+                  Còn {formatCountdown(selectedVariant.flashSaleEndTime, nowMs)}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-1">
             <div className="flex items-baseline gap-3">
-              <span className="text-2xl font-bold text-black">{formatVnd(selectedVariant?.price)}</span>
-              {selectedVariant?.originalPrice && selectedVariant.originalPrice > selectedVariant.price && (
-                <span className="text-sm text-neutral-400 line-through">{formatVnd(selectedVariant.originalPrice)}</span>
+              <span className="text-2xl font-bold text-black">{formatVnd(effectivePrice)}</span>
+              {strikePrice && (
+                <span className="text-sm text-neutral-400 line-through">{formatVnd(strikePrice)}</span>
+              )}
+              {discountPct > 0 && (
+                <span className="px-2 py-0.5 bg-neutral-100 border border-neutral-300 text-[11px] font-semibold text-black">
+                  -{discountPct}%
+                </span>
               )}
             </div>
             <div className="text-xs">
@@ -267,7 +365,7 @@ export default function ProductDetailPage() {
                 <span className="text-neutral-500 font-medium">Hết hàng</span>
               ) : (
                 <span className="text-neutral-700">
-                  Còn {selectedVariant?.availableStock} sản phẩm
+                  Còn {maxStock} sản phẩm
                   {selectedVariant && selectedVariant.reservedStock > 0
                     ? ` (${selectedVariant.reservedStock} đang giữ chờ thanh toán)`
                     : ""}
@@ -282,23 +380,30 @@ export default function ProductDetailPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {product.variants.map((v) => {
                 const active = selectedVariant?.id === v.id;
+                const vFlash = v.flashSalePrice != null && v.flashSalePrice < v.price;
                 return (
                   <button
                     key={v.id}
+                    type="button"
                     onClick={() => { setSelectedVariant(v); setQty(1); }}
-                    className={`text-left p-3 border transition-colors ${
+                    className={`text-left p-3 border transition-colors cursor-pointer ${
                       active
                         ? "border-black bg-[#FAFAFA]"
                         : "border-neutral-200 hover:border-neutral-400 bg-white"
-                    }`}
+                    } ${v.availableStock <= 0 ? "opacity-60" : ""}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-black">{v.summaryLabel}</span>
                       {active && <Check className="w-3.5 h-3.5 text-black shrink-0" />}
                     </div>
                     <div className="flex items-center justify-between mt-1 text-xs">
-                      <span className="font-semibold text-black">{formatVnd(v.price)}</span>
-                      <span className="text-neutral-500">Còn {v.availableStock}</span>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-semibold text-black">{formatVnd(vFlash ? v.flashSalePrice : v.price)}</span>
+                        {vFlash && <span className="text-[11px] text-neutral-400 line-through">{formatVnd(v.price)}</span>}
+                      </div>
+                      <span className="text-neutral-500">
+                        {v.availableStock > 0 ? `Còn ${v.availableStock}` : "Hết hàng"}
+                      </span>
                     </div>
                   </button>
                 );
@@ -306,61 +411,87 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          {/* Qty & CTA */}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <div className="flex items-center border border-neutral-300 bg-white">
-              <button
-                onClick={() => setQty((q) => Math.max(1, q - 1))}
-                className="w-10 h-11 text-sm hover:bg-neutral-100"
-              >
-                -
-              </button>
-              <span className="w-10 text-center text-sm font-medium">{qty}</span>
-              <button
-                onClick={() => setQty((q) => Math.min(selectedVariant?.availableStock || 1, q + 1))}
-                className="w-10 h-11 text-sm hover:bg-neutral-100"
-              >
-                +
-              </button>
+          {/* Qty & CTA (stacks cleanly on mobile) */}
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-neutral-600">Số lượng</span>
+              <div className="flex items-center border border-neutral-300 bg-white">
+                <button
+                  type="button"
+                  disabled={outOfStock || qty <= 1}
+                  onClick={() => setQty((q) => Math.max(1, q - 1))}
+                  className="w-9 h-9 text-sm hover:bg-neutral-100 disabled:text-neutral-300 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed"
+                  aria-label="Giảm số lượng"
+                >
+                  -
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  max={Math.max(1, maxStock)}
+                  disabled={outOfStock}
+                  value={qty}
+                  onChange={(e) => {
+                    const n = parseInt(e.target.value, 10);
+                    if (Number.isNaN(n)) return;
+                    setQty(Math.min(Math.max(1, maxStock), Math.max(1, n)));
+                  }}
+                  aria-label="Số lượng mua"
+                  className="w-12 h-9 text-center text-sm font-medium text-black border-x border-neutral-200 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={outOfStock || qty >= maxStock}
+                  onClick={() => setQty((q) => Math.min(maxStock, q + 1))}
+                  className="w-9 h-9 text-sm hover:bg-neutral-100 disabled:text-neutral-300 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed"
+                  aria-label="Tăng số lượng"
+                >
+                  +
+                </button>
+              </div>
+              {!outOfStock && <span className="text-[11px] text-neutral-500">Tối đa {maxStock}</span>}
             </div>
 
-            <button
-              disabled={outOfStock}
-              onClick={() => selectedVariant && addToCart(selectedVariant.id, qty)}
-              className="flex-1 h-11 px-5 border border-black bg-white hover:bg-neutral-100 text-black text-xs font-medium uppercase tracking-wide flex items-center justify-center gap-2 disabled:opacity-40"
-            >
-              <ShoppingBag className="w-4 h-4" /> Thêm vào giỏ
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={outOfStock || addingCart}
+                onClick={handleAddToCart}
+                className="h-11 px-5 border border-black bg-white hover:bg-neutral-100 text-black text-xs font-medium uppercase tracking-wide flex items-center justify-center gap-2 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {addingCart ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingBag className="w-4 h-4" />}
+                <span>Thêm vào giỏ</span>
+              </button>
 
-            <button
-              disabled={outOfStock}
-              onClick={async () => {
-                if (!selectedVariant) return;
-                await addToCart(selectedVariant.id, qty);
-                if (user) router.push("/checkout");
-              }}
-              className="flex-1 h-11 px-5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:bg-neutral-300"
-            >
-              Mua ngay
-            </button>
+              <button
+                type="button"
+                disabled={outOfStock}
+                onClick={handleBuyNow}
+                className="h-11 px-5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:bg-neutral-300 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Mua ngay
+              </button>
+            </div>
           </div>
 
           {/* Secondary actions */}
-          <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-neutral-200 text-xs text-neutral-600">
-            <button onClick={handleToggleWishlist} className="inline-flex items-center gap-1.5 hover:text-black">
-              <Heart className={`w-4 h-4 ${wishlisted ? "fill-black text-black" : ""}`} />
-              {wishlisted ? "Đã lưu yêu thích" : "Yêu thích"}
-            </button>
-            <button onClick={() => toggleCompare(product.id)} className="inline-flex items-center gap-1.5 hover:text-black">
-              <Scale className="w-4 h-4" /> So sánh
-            </button>
-            <div className="ml-auto flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-neutral-200 text-xs text-neutral-600">
+            <div className="flex items-center gap-4">
+              <button type="button" onClick={handleToggleWishlist} className="inline-flex items-center gap-1.5 hover:text-black cursor-pointer">
+                <Heart className={`w-4 h-4 ${wishlisted ? "fill-black text-black" : ""}`} />
+                {wishlisted ? "Đã lưu yêu thích" : "Yêu thích"}
+              </button>
+              <button type="button" onClick={() => toggleCompare(product.id)} className="inline-flex items-center gap-1.5 hover:text-black cursor-pointer">
+                <Scale className="w-4 h-4" /> {isCompared ? "Đang so sánh" : "So sánh"}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
               <Share2 className="w-3.5 h-3.5 text-neutral-400" />
-              <button onClick={() => handleShare("fb")} className="hover:text-black">Facebook</button>
+              <button type="button" onClick={() => handleShare("fb")} className="hover:text-black cursor-pointer">Facebook</button>
               <span className="text-neutral-300">/</span>
-              <button onClick={() => handleShare("x")} className="hover:text-black">X</button>
+              <button type="button" onClick={() => handleShare("x")} className="hover:text-black cursor-pointer">X</button>
               <span className="text-neutral-300">/</span>
-              <button onClick={() => handleShare("copy")} className="cursor-pointer inline-flex items-center gap-1 hover:text-black">
+              <button type="button" onClick={() => handleShare("copy")} className="cursor-pointer inline-flex items-center gap-1 hover:text-black">
                 {copiedLink ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-black" />
@@ -382,7 +513,7 @@ export default function ProductDetailPage() {
       </div>
 
       {/* Tabbed Description, Specs & Reviews */}
-      <div className="pt-6 space-y-6">
+      <div className="pt-4 space-y-6">
         <SlidingTabs
           tabs={[
             { id: "desc", label: "Mô tả sản phẩm" },
@@ -496,6 +627,26 @@ export default function ProductDetailPage() {
           </div>
         )}
       </div>
+
+      {/* Related Products */}
+      {related.length > 0 && (
+        <section className="pt-8 border-t border-neutral-200 space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold uppercase tracking-wide text-black">Sản phẩm liên quan</h2>
+            <Link
+              href={product.set?.id ? `/products?setId=${product.set.id}` : `/products?productType=${product.productType}`}
+              className="text-xs font-medium text-neutral-600 hover:text-black underline underline-offset-4"
+            >
+              Xem thêm
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-x-5 gap-y-8">
+            {related.map((item) => (
+              <ProductCard key={item.id} product={item} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

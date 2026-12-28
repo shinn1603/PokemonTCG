@@ -2,16 +2,18 @@
 
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
-import { QrCode, CheckCircle2, XCircle, AlertCircle } from "lucide-react";
+import { QrCode, CheckCircle2, XCircle, AlertCircle, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { Address, CheckoutPreview, OrderRecord, Voucher } from "@/lib/types";
-import { formatDateTime, formatVnd } from "@/lib/format";
+import { formatDateTime, formatNumber, formatVnd, ORDER_STATUS_META, VIETNAM_PROVINCES } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 
 interface DirectItem {
   variantId: number;
   quantity: number;
 }
+
+const VN_PHONE_REGEX = /^(03|05|07|08|09)[0-9]{8}$/;
 
 export default function CheckoutPage() {
   const { user, refreshCart, refreshUser, toast } = useApp();
@@ -21,12 +23,15 @@ export default function CheckoutPage() {
   const [createdOrder, setCreatedOrder] = useState<OrderRecord | null>(null);
   const [directItems, setDirectItems] = useState<DirectItem[] | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState<string | null>(null);
 
   const [selectedAddressId, setSelectedAddressId] = useState<number | "NEW">("NEW");
   const [receiverName, setReceiverName] = useState("");
   const [receiverPhone, setReceiverPhone] = useState("");
   const [province, setProvince] = useState("TP. Hồ Chí Minh");
-  const [fullAddress, setFullAddress] = useState("");
+  const [district, setDistrict] = useState("");
+  const [ward, setWard] = useState("");
+  const [streetAddress, setStreetAddress] = useState("");
   const [shippingMethod, setShippingMethod] = useState("STANDARD");
   const [paymentMethod, setPaymentMethod] = useState("VIETQR");
   const [voucherCode, setVoucherCode] = useState("");
@@ -41,6 +46,10 @@ export default function CheckoutPage() {
   const createdOrderRef = useRef<OrderRecord | null>(null);
   createdOrderRef.current = createdOrder;
   const initializedUserIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    document.title = "Thanh toán | PokéVault Store";
+  }, []);
 
   const loadPreview = useCallback(async (
     prov: string,
@@ -148,8 +157,17 @@ export default function CheckoutPage() {
     }
   };
 
-  const applyPromos = () => {
-    loadPreview(activeProvince, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse);
+  const clearDiscountVoucher = () => {
+    setVoucherCode("");
+    setManualVoucher("");
+    setPromoError(null);
+    loadPreview(activeProvince, shippingMethod, "", shippingVoucherCode, pointsToUse);
+  };
+
+  const applyPromos = (overridePoints?: number) => {
+    const nextPts = overridePoints !== undefined ? overridePoints : pointsToUse;
+    setPointsToUse(nextPts);
+    loadPreview(activeProvince, shippingMethod, voucherCode, shippingVoucherCode, nextPts);
   };
 
   const switchToFullCart = () => {
@@ -159,15 +177,33 @@ export default function CheckoutPage() {
   };
 
   const placeOrder = async () => {
+    setAddressError(null);
+    let assembledAddress: string | null = null;
+    if (selectedAddressId === "NEW") {
+      if (!receiverName.trim()) {
+        setAddressError("Vui lòng nhập họ tên người nhận.");
+        return;
+      }
+      if (!VN_PHONE_REGEX.test(receiverPhone.trim())) {
+        setAddressError("Số điện thoại nhận hàng Việt Nam không hợp lệ (10 số, đầu 03/05/07/08/09).");
+        return;
+      }
+      if (!streetAddress.trim() || !district.trim() || !ward.trim()) {
+        setAddressError("Vui lòng nhập đầy đủ Quận/Huyện, Phường/Xã và Số nhà, tên đường.");
+        return;
+      }
+      assembledAddress = `${streetAddress.trim()}, ${ward.trim()}, ${district.trim()}, ${province}`;
+    }
+
     setSubmitting(true);
     try {
       const body = {
         directItems: directItems && directItems.length > 0 ? directItems : null,
         addressId: selectedAddressId !== "NEW" ? selectedAddressId : null,
-        receiverName: selectedAddressId === "NEW" ? receiverName : null,
-        receiverPhone: selectedAddressId === "NEW" ? receiverPhone : null,
+        receiverName: selectedAddressId === "NEW" ? receiverName.trim() : null,
+        receiverPhone: selectedAddressId === "NEW" ? receiverPhone.trim() : null,
         shippingProvince: selectedAddressId === "NEW" ? province : null,
-        shippingAddressFull: selectedAddressId === "NEW" ? fullAddress : null,
+        shippingAddressFull: assembledAddress,
         customerNote,
         paymentMethod,
         shippingMethod,
@@ -211,7 +247,7 @@ export default function CheckoutPage() {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
         <p className="text-sm text-neutral-600">Vui lòng đăng nhập để thanh toán.</p>
-        <Link href="/login" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
+        <Link href="/login?redirect=/checkout" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
           Đăng nhập
         </Link>
       </div>
@@ -222,10 +258,11 @@ export default function CheckoutPage() {
     const isPaid = createdOrder.paymentStatus === "PAID";
     const isFailed = createdOrder.paymentStatus === "FAILED";
     const needQr = createdOrder.status === "PENDING_PAYMENT" && !isPaid;
+    const statusLabel = ORDER_STATUS_META[createdOrder.status]?.label || createdOrder.status;
 
     return (
       <div className="max-w-3xl mx-auto px-4 py-10">
-        <div className="bg-white border border-neutral-200 p-8 space-y-6">
+        <div className="bg-white border border-neutral-200 p-6 sm:p-8 space-y-6">
           <div className="text-center space-y-2">
             {isFailed ? (
               <XCircle className="w-12 h-12 text-red-700 mx-auto" />
@@ -243,7 +280,7 @@ export default function CheckoutPage() {
             </h1>
             <p className="text-xs text-neutral-600">
               Mã đơn: <strong className="text-black">{createdOrder.orderCode}</strong> · Trạng thái:{" "}
-              <strong className="text-black">{createdOrder.status}</strong>
+              <strong className="text-black">{statusLabel}</strong>
             </p>
           </div>
 
@@ -305,6 +342,9 @@ export default function CheckoutPage() {
     );
   }
 
+  const maxPts = preview?.maxUsablePoints ?? 0;
+  const unappliedPoints = pointsToUse !== (preview?.pointsApplied ?? 0);
+
   return (
     <div className="max-w-[1280px] mx-auto px-4 py-8">
       <div className="text-xs text-neutral-500 mb-4">
@@ -315,12 +355,20 @@ export default function CheckoutPage() {
         <span className="text-black">Thanh toán</span>
       </div>
 
-      <h1 className="text-xl font-semibold text-black mb-6">Thanh toán</h1>
+      <h1 className="text-xl font-semibold text-black mb-4">Thanh toán</h1>
+
+      {/* Compact Mobile Top Summary Strip */}
+      {preview && (
+        <div className="lg:hidden mb-5 p-3.5 bg-[#FAFAFA] border border-neutral-200 flex items-center justify-between text-xs">
+          <span className="text-neutral-600">{preview.items.length} sản phẩm</span>
+          <span className="font-bold text-sm text-black">Tổng cộng: {formatVnd(preview.grandTotal)}</span>
+        </div>
+      )}
 
       {directItems && directItems.length > 0 && (
         <div className="mb-6 p-3.5 border border-neutral-300 bg-[#FAFAFA] text-xs flex flex-wrap items-center justify-between gap-2">
           <span>
-            Đang thanh toán <strong className="text-black">{directItems.length} sản phẩm đã chọn</strong> từ giỏ hàng (các món khác vẫn giữ lại trong giỏ).
+            Đang thanh toán <strong className="text-black">{directItems.length} sản phẩm đã chọn</strong> (các món khác vẫn giữ nguyên trong giỏ).
           </span>
           <button type="button" onClick={switchToFullCart} className="text-black underline font-medium cursor-pointer">
             Thanh toán toàn bộ giỏ
@@ -331,7 +379,7 @@ export default function CheckoutPage() {
       <div className="grid lg:grid-cols-3 gap-8 items-start">
         <div className="lg:col-span-2 space-y-6">
           {/* 1. Address */}
-          <div className="border border-neutral-200 p-6 space-y-4">
+          <div className="border border-neutral-200 p-5 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-black">1. Thông tin giao hàng</h2>
             {addresses.length > 0 && (
               <div className="space-y-2">
@@ -347,6 +395,7 @@ export default function CheckoutPage() {
                       checked={selectedAddressId === a.id}
                       onChange={() => {
                         setSelectedAddressId(a.id);
+                        setAddressError(null);
                         loadPreview(a.province, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse);
                       }}
                       className="mt-1 accent-black"
@@ -373,46 +422,62 @@ export default function CheckoutPage() {
             )}
 
             {selectedAddressId === "NEW" && (
-              <div className="grid sm:grid-cols-2 gap-3 text-xs">
-                <input
-                  value={receiverName}
-                  onChange={(e) => setReceiverName(e.target.value)}
-                  placeholder="Họ tên người nhận *"
-                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
-                />
-                <input
-                  value={receiverPhone}
-                  onChange={(e) => setReceiverPhone(e.target.value)}
-                  placeholder="Số điện thoại *"
-                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
-                />
-                <select
-                  value={province}
-                  onChange={(e) => {
-                    setProvince(e.target.value);
-                    loadPreview(e.target.value, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse);
-                  }}
-                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
-                >
-                  <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-                  <option value="Hà Nội">Hà Nội</option>
-                  <option value="Đà Nẵng">Đà Nẵng</option>
-                  <option value="Cần Thơ">Cần Thơ</option>
-                  <option value="Bình Dương">Bình Dương</option>
-                  <option value="Đồng Nai">Đồng Nai</option>
-                </select>
-                <input
-                  value={fullAddress}
-                  onChange={(e) => setFullAddress(e.target.value)}
-                  placeholder="Địa chỉ cụ thể *"
-                  className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
-                />
+              <div className="space-y-3 text-xs">
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <input
+                    value={receiverName}
+                    onChange={(e) => { setReceiverName(e.target.value); setAddressError(null); }}
+                    placeholder="Họ tên người nhận *"
+                    className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
+                  />
+                  <input
+                    value={receiverPhone}
+                    onChange={(e) => { setReceiverPhone(e.target.value); setAddressError(null); }}
+                    placeholder="Số điện thoại (10 số) *"
+                    className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
+                  />
+                  <select
+                    value={province}
+                    onChange={(e) => {
+                      setProvince(e.target.value);
+                      loadPreview(e.target.value, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse);
+                    }}
+                    className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
+                  >
+                    {VIETNAM_PROVINCES.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                  <input
+                    value={district}
+                    onChange={(e) => { setDistrict(e.target.value); setAddressError(null); }}
+                    placeholder="Quận / Huyện *"
+                    className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
+                  />
+                  <input
+                    value={ward}
+                    onChange={(e) => { setWard(e.target.value); setAddressError(null); }}
+                    placeholder="Phường / Xã *"
+                    className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
+                  />
+                  <input
+                    value={streetAddress}
+                    onChange={(e) => { setStreetAddress(e.target.value); setAddressError(null); }}
+                    placeholder="Số nhà, tên đường *"
+                    className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
+                  />
+                </div>
+                {addressError && (
+                  <div className="p-2.5 border border-red-200 bg-red-50 text-xs text-red-700 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {addressError}
+                  </div>
+                )}
               </div>
             )}
           </div>
 
           {/* 2. Shipping */}
-          <div className="border border-neutral-200 p-6 space-y-3">
+          <div className="border border-neutral-200 p-5 sm:p-6 space-y-3">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-black">2. Phương thức vận chuyển</h2>
             <div className="grid sm:grid-cols-2 gap-3">
               {(preview?.availableShippingOptions || []).map((opt) => (
@@ -442,7 +507,7 @@ export default function CheckoutPage() {
           </div>
 
           {/* 3. Vouchers & Points */}
-          <div className="border border-neutral-200 p-6 space-y-4">
+          <div className="border border-neutral-200 p-5 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-black">3. Mã giảm giá &amp; Điểm thưởng</h2>
             <div className="grid sm:grid-cols-2 gap-3 text-xs">
               <div>
@@ -486,14 +551,26 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            {/* Manual Voucher Input */}
+            {/* Manual Voucher Input + Clear */}
             <div className="flex gap-2 text-xs">
-              <input
-                value={manualVoucher}
-                onChange={(e) => setManualVoucher(e.target.value.toUpperCase())}
-                placeholder="Nhập mã giảm giá thủ công (VD: POKE100K)..."
-                className="flex-1 px-3 py-2 border border-neutral-300 bg-white focus:border-black font-mono"
-              />
+              <div className="relative flex-1">
+                <input
+                  value={manualVoucher}
+                  onChange={(e) => setManualVoucher(e.target.value.toUpperCase())}
+                  placeholder="Nhập mã giảm giá thủ công (VD: POKE100K)..."
+                  className="w-full pl-3 pr-8 py-2 border border-neutral-300 bg-white focus:border-black font-mono"
+                />
+                {(manualVoucher || preview?.appliedVoucherCode) && (
+                  <button
+                    type="button"
+                    onClick={clearDiscountVoucher}
+                    aria-label="Bỏ mã giảm giá"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={applyManualVoucher}
@@ -501,6 +578,15 @@ export default function CheckoutPage() {
               >
                 Áp mã
               </button>
+              {preview?.appliedVoucherCode && (
+                <button
+                  type="button"
+                  onClick={clearDiscountVoucher}
+                  className="px-3 py-2 border border-neutral-300 hover:border-black text-neutral-700 cursor-pointer"
+                >
+                  Bỏ mã
+                </button>
+              )}
             </div>
 
             {promoError && (
@@ -509,36 +595,61 @@ export default function CheckoutPage() {
               </div>
             )}
 
-            <div className="p-4 bg-[#FAFAFA] border border-neutral-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div>
-                <div className="font-semibold text-black">Sử dụng điểm tích lũy (1 điểm = 1₫)</div>
-                <div className="text-neutral-500 mt-0.5">
-                  Số dư: <strong className="text-black">{(preview?.userPointBalance ?? user.pointBalance).toLocaleString()}</strong> · Tối đa cho đơn này:{" "}
-                  <strong className="text-black">{(preview?.maxUsablePoints ?? 0).toLocaleString()}</strong>
+            <div className="p-4 bg-[#FAFAFA] border border-neutral-200 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-semibold text-black">Sử dụng điểm tích lũy (1 điểm = 1₫)</div>
+                  <div className="text-neutral-500 mt-0.5">
+                    Số dư: <strong className="text-black">{formatNumber(preview?.userPointBalance ?? user.pointBalance)}</strong> · Tối đa cho đơn này:{" "}
+                    <strong className="text-black">{formatNumber(maxPts)}</strong>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={maxPts}
+                    value={pointsToUse}
+                    onChange={(e) => setPointsToUse(Math.min(maxPts, Math.max(0, Number(e.target.value) || 0)))}
+                    className="w-28 px-2.5 py-2 border border-neutral-300 bg-white font-medium text-black"
+                  />
+                  {maxPts > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => applyPromos(maxPts)}
+                      className="px-3 py-2 border border-neutral-300 bg-white hover:border-black text-black font-medium cursor-pointer"
+                    >
+                      Dùng tối đa
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => applyPromos()}
+                    className="px-4 py-2 bg-black hover:bg-neutral-800 text-white font-medium cursor-pointer"
+                  >
+                    Áp dụng
+                  </button>
+                  {(preview?.pointsApplied || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => applyPromos(0)}
+                      className="px-2.5 py-2 text-neutral-500 hover:text-black underline cursor-pointer"
+                    >
+                      Bỏ
+                    </button>
+                  )}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  max={preview?.maxUsablePoints ?? 0}
-                  value={pointsToUse}
-                  onChange={(e) => setPointsToUse(Math.max(0, Number(e.target.value)))}
-                  className="w-28 px-2.5 py-2 border border-neutral-300 bg-white font-medium text-black"
-                />
-                <button
-                  type="button"
-                  onClick={applyPromos}
-                  className="px-4 py-2 bg-black hover:bg-neutral-800 text-white font-medium cursor-pointer"
-                >
-                  Áp dụng
-                </button>
-              </div>
+              {unappliedPoints && (
+                <div className="text-[11px] text-amber-800">
+                  Bấm <strong>Áp dụng</strong> để cập nhật số điểm vào tổng đơn hàng.
+                </div>
+              )}
             </div>
           </div>
 
           {/* 4. Payment */}
-          <div className="border border-neutral-200 p-6 space-y-3">
+          <div className="border border-neutral-200 p-5 sm:p-6 space-y-3">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-black">4. Phương thức thanh toán</h2>
             <div className="space-y-2 text-xs">
               {[
@@ -589,7 +700,7 @@ export default function CheckoutPage() {
         </div>
 
         {/* Summary */}
-        <div className="bg-[#FAFAFA] border border-neutral-200 p-6 space-y-4 sticky top-28">
+        <div className="bg-[#FAFAFA] border border-neutral-200 p-6 space-y-4 lg:sticky lg:top-28">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-black">Tóm tắt đơn hàng</h2>
           <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
             {(preview?.items || []).map((item) => (
@@ -617,7 +728,7 @@ export default function CheckoutPage() {
             )}
             {(preview?.pointDiscount || 0) > 0 && (
               <div className="flex justify-between text-black">
-                <span>Điểm thưởng ({preview?.pointsApplied})</span>
+                <span>Điểm thưởng ({formatNumber(preview?.pointsApplied)})</span>
                 <span>-{formatVnd(preview?.pointDiscount)}</span>
               </div>
             )}
@@ -640,7 +751,7 @@ export default function CheckoutPage() {
           <button
             disabled={submitting || !preview || preview.items.length === 0}
             onClick={placeOrder}
-            className="w-full py-3.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:bg-neutral-300 cursor-pointer"
+            className="w-full py-3.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:bg-neutral-300 cursor-pointer disabled:cursor-not-allowed"
           >
             {submitting ? "Đang xử lý..." : "Đặt hàng"}
           </button>

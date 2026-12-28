@@ -1,9 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { ExternalLink, Star } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ExternalLink, Star, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { formatDateTime, formatVnd } from "@/lib/format";
+import {
+  formatDateTime,
+  formatVnd,
+  REFUND_METHOD_LABEL,
+  RETURN_REASON_LABEL,
+  RETURN_STATUS_LABEL
+} from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 import SlidingTabs from "@/components/SlidingTabs";
 
@@ -43,9 +49,18 @@ interface AftersalesTabProps {
   onReloadReturns: () => void;
 }
 
+const RETURN_FILTERS = [
+  { id: "ALL", label: "Tất cả" },
+  { id: "PENDING", label: "Chờ xử lý" },
+  { id: "APPROVED", label: "Đã duyệt" },
+  { id: "REFUNDED", label: "Đã hoàn tiền" },
+  { id: "REJECTED", label: "Từ chối" }
+];
+
 export default function AftersalesTab({ returns, onReloadReturns }: AftersalesTabProps) {
   const { toast } = useApp();
   const [subTab, setSubTab] = useState<"returns" | "reviews">("returns");
+  const [returnFilter, setReturnFilter] = useState("ALL");
   const [reviews, setReviews] = useState<AdminReview[]>([]);
 
   const [processing, setProcessing] = useState<{ item: AdminReturn; action: "APPROVE" | "REJECT" | "REFUND" } | null>(null);
@@ -58,8 +73,21 @@ export default function AftersalesTab({ returns, onReloadReturns }: AftersalesTa
   }, []);
 
   useEffect(() => {
-    if (subTab === "reviews") loadReviews();
-  }, [subTab, loadReviews]);
+    loadReviews();
+  }, [loadReviews]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setProcessing(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const filteredReturns = useMemo(() => {
+    if (returnFilter === "ALL") return returns;
+    return returns.filter((r) => r.status === returnFilter);
+  }, [returns, returnFilter]);
 
   const openActionModal = (item: AdminReturn, action: "APPROVE" | "REJECT" | "REFUND") => {
     setProcessing({ item, action });
@@ -122,23 +150,45 @@ export default function AftersalesTab({ returns, onReloadReturns }: AftersalesTa
       />
 
       {subTab === "returns" && (
-        <div className="space-y-3 animate-tab-panel">
-          {returns.length === 0 ? (
-            <div className="border border-neutral-200 bg-white p-10 text-center text-xs text-neutral-500">Chưa có yêu cầu đổi trả nào.</div>
+        <div className="space-y-4 animate-tab-panel">
+          <div className="flex flex-wrap gap-2">
+            {RETURN_FILTERS.map((f) => {
+              const count = f.id === "ALL" ? returns.length : returns.filter((r) => r.status === f.id).length;
+              const active = returnFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setReturnFilter(f.id)}
+                  className={`px-2.5 py-1 text-xs font-medium border cursor-pointer transition-colors ${
+                    active ? "bg-black text-white border-black" : "bg-white text-neutral-700 border-neutral-200 hover:border-black"
+                  }`}
+                >
+                  {f.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredReturns.length === 0 ? (
+            <div className="border border-neutral-200 bg-white p-10 text-center text-xs text-neutral-500">Chưa có yêu cầu đổi trả phù hợp.</div>
           ) : (
-            returns.map((r) => (
+            filteredReturns.map((r) => (
               <div key={r.id} className="bg-white border border-neutral-200 p-5 text-xs space-y-2.5">
                 <div className="flex flex-wrap justify-between items-center gap-2">
                   <div>
                     <span className="font-semibold text-sm text-black">Đơn #{r.orderCode}</span>
-                    <span className="ml-2 text-neutral-500">{r.customerEmail} · {r.reasonCode} · {formatDateTime(r.createdAt)}</span>
+                    <span className="ml-2 text-neutral-500">
+                      {r.customerEmail} · {RETURN_REASON_LABEL[r.reasonCode] || r.reasonCode} · {formatDateTime(r.createdAt)}
+                    </span>
                   </div>
-                  <span className="px-2.5 py-0.5 border border-neutral-300 bg-[#FAFAFA] text-black font-medium">{r.status}</span>
+                  <span className="px-2.5 py-0.5 border border-neutral-300 bg-[#FAFAFA] text-black font-medium">
+                    {RETURN_STATUS_LABEL[r.status] || r.status}
+                  </span>
                 </div>
 
                 <p className="text-neutral-700">{r.description}</p>
 
-                {/* Evidence links */}
                 {r.evidenceUrls?.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-neutral-500">Minh chứng mở hộp:</span>
@@ -158,7 +208,8 @@ export default function AftersalesTab({ returns, onReloadReturns }: AftersalesTa
 
                 <div className="p-3 bg-[#FAFAFA] border border-neutral-100 space-y-1">
                   <div>
-                    Hoàn: <strong className="text-black">{formatVnd(r.refundAmount)}</strong> · Phương thức: <strong className="text-black">{r.refundMethod}</strong>
+                    Hoàn: <strong className="text-black">{formatVnd(r.refundAmount)}</strong> · Phương thức:{" "}
+                    <strong className="text-black">{REFUND_METHOD_LABEL[r.refundMethod] || r.refundMethod}</strong>
                     {r.refundTxRef && <span className="ml-2 text-neutral-500">Mã GD: {r.refundTxRef}</span>}
                   </div>
                   {r.refundMethod === "BANK_TRANSFER" && (
@@ -172,15 +223,15 @@ export default function AftersalesTab({ returns, onReloadReturns }: AftersalesTa
                 {(r.status === "PENDING" || r.status === "APPROVED") && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {r.status === "PENDING" && (
-                      <button onClick={() => openActionModal(r, "APPROVE")} className="px-3 py-1.5 border border-black text-black hover:bg-neutral-100 font-medium cursor-pointer">
+                      <button type="button" onClick={() => openActionModal(r, "APPROVE")} className="px-3 py-1.5 border border-black text-black hover:bg-neutral-100 font-medium cursor-pointer">
                         Duyệt
                       </button>
                     )}
-                    <button onClick={() => openActionModal(r, "REFUND")} className="px-3 py-1.5 bg-black hover:bg-neutral-800 text-white font-medium cursor-pointer">
+                    <button type="button" onClick={() => openActionModal(r, "REFUND")} className="px-3 py-1.5 bg-black hover:bg-neutral-800 text-white font-medium cursor-pointer">
                       Hoàn tiền &amp; Nhập kho
                     </button>
                     {r.status === "PENDING" && (
-                      <button onClick={() => openActionModal(r, "REJECT")} className="px-3 py-1.5 border border-red-300 text-red-700 hover:border-red-600 font-medium cursor-pointer">
+                      <button type="button" onClick={() => openActionModal(r, "REJECT")} className="px-3 py-1.5 border border-red-300 text-red-700 hover:border-red-600 font-medium cursor-pointer">
                         Từ chối
                       </button>
                     )}
@@ -213,6 +264,7 @@ export default function AftersalesTab({ returns, onReloadReturns }: AftersalesTa
                   <p className="text-neutral-800">{rev.content}</p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => toggleReview(rev)}
                   className="px-3 py-1.5 border border-neutral-300 hover:border-black text-black font-medium cursor-pointer"
                 >
@@ -228,9 +280,12 @@ export default function AftersalesTab({ returns, onReloadReturns }: AftersalesTa
       {processing && (
         <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form onSubmit={confirmProcessReturn} className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
-            <h3 className="font-semibold text-base text-black">
-              {processing.action === "REFUND" ? "Hoàn tiền đơn" : processing.action === "APPROVE" ? "Duyệt đổi trả" : "Từ chối đổi trả"} — #{processing.item.orderCode}
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-base text-black">
+                {processing.action === "REFUND" ? "Hoàn tiền đơn" : processing.action === "APPROVE" ? "Duyệt đổi trả" : "Từ chối đổi trả"} — #{processing.item.orderCode}
+              </h3>
+              <button type="button" onClick={() => setProcessing(null)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
+            </div>
             <textarea required rows={3} value={adminNote} onChange={(e) => setAdminNote(e.target.value)} placeholder="Ghi chú xử lý..." className="w-full p-3 border border-neutral-300" />
             {processing.action === "REFUND" && (
               <>

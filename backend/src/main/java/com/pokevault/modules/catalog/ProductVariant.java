@@ -73,11 +73,40 @@ public class ProductVariant {
     protected void onUpdate() { updatedAt = LocalDateTime.now(); }
 
     public String buildSummaryLabel() {
+        String skuUpper = sku != null ? sku.toUpperCase() : "";
         if (gradingCompany != null && !gradingCompany.isBlank()) {
-            return language + " • " + gradingCompany + " " + (gradeScore != null ? gradeScore : "")
+            return language + " · " + gradingCompany + " " + (gradeScore != null ? gradeScore : "")
                     + (certNumber != null ? " (#" + certNumber + ")" : "");
         }
-        return language + " • " + finish + " • " + cardCondition;
+        if ("SEALED".equalsIgnoreCase(cardCondition) || "SEALED".equalsIgnoreCase(finish)) {
+            String packLabel;
+            if (skuUpper.contains("-BB-") || skuUpper.endsWith("-BB")) {
+                packLabel = "Booster Box (36 Packs)";
+            } else if (skuUpper.contains("-ETB-") || skuUpper.endsWith("-ETB")) {
+                packLabel = "Elite Trainer Box (ETB)";
+            } else if (skuUpper.contains("-PACK-") || skuUpper.endsWith("-PACK")) {
+                packLabel = "Gói lẻ (1 Pack)";
+            } else {
+                packLabel = "Nguyên seal";
+            }
+            return (language != null && !"NA".equalsIgnoreCase(language) ? language + " · " : "") + packLabel;
+        }
+        if ("NA".equalsIgnoreCase(language) || "NEW".equalsIgnoreCase(cardCondition)) {
+            if (skuUpper.endsWith("-BLK") && skuUpper.contains("MATTE")) return "Màu đen nhám (100 cái)";
+            if (skuUpper.endsWith("-CLR") && skuUpper.contains("MATTE")) return "Trong suốt (100 cái)";
+            if (skuUpper.contains("TOPLOADER")) return "Combo 25 Toploader + 100 Sleeve";
+            if (skuUpper.contains("VAULTX")) return "9 ngăn · 360 thẻ (Đen)";
+            return "Tiêu chuẩn · Mới";
+        }
+        String finishLabel = switch (finish != null ? finish.toUpperCase() : "") {
+            case "ALT_ART" -> "Alt Art";
+            case "FULL_ART" -> "Full Art";
+            case "HOLO" -> "Holo";
+            case "REVERSE_HOLO" -> "Reverse Holo";
+            case "NORMAL" -> "Thường";
+            default -> finish;
+        };
+        return language + " · " + finishLabel + " · " + cardCondition;
     }
 
     public Long getId() { return id; }

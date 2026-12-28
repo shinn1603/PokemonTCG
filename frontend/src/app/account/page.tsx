@@ -1,12 +1,41 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
-import { FileText, Star, Trash2, CheckCircle2, QrCode, Clock, Copy, Pencil } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  FileText,
+  Star,
+  Trash2,
+  CheckCircle2,
+  QrCode,
+  Clock,
+  Copy,
+  Pencil,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  Eye,
+  EyeOff,
+  X
+} from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { API_BASE, apiFetch, getAccessToken } from "@/lib/api";
 import { Address, OrderRecord, ProductSummary, Voucher } from "@/lib/types";
-import { formatDateTime, formatVnd, ORDER_STATUS_META } from "@/lib/format";
+import {
+  formatDateTime,
+  formatNumber,
+  formatVariantSummary,
+  formatVnd,
+  ORDER_STATUS_META,
+  PAYMENT_METHOD_LABEL,
+  PAYMENT_STATUS_LABEL,
+  REFUND_METHOD_LABEL,
+  RETURN_REASON_LABEL,
+  RETURN_STATUS_LABEL,
+  VIETNAM_PROVINCES
+} from "@/lib/format";
 import ProductCard from "@/components/ProductCard";
 import SlidingTabs from "@/components/SlidingTabs";
 
@@ -30,6 +59,15 @@ interface MyReviewItem {
 
 type AccountTabId = "orders" | "vouchers" | "addresses" | "returns" | "wishlist" | "profile";
 
+const ORDER_FILTERS = [
+  { id: "ALL", label: "Tất cả" },
+  { id: "PENDING_PAYMENT", label: "Chờ thanh toán" },
+  { id: "PROCESSING", label: "Đang xử lý" },
+  { id: "SHIPPING", label: "Đang giao" },
+  { id: "DONE", label: "Hoàn thành" },
+  { id: "CANCELLED", label: "Đã hủy / Hoàn" }
+];
+
 const CANCEL_PRESETS = [
   "Đổi ý không muốn mua nữa",
   "Muốn thay đổi địa chỉ / sản phẩm",
@@ -39,7 +77,8 @@ const CANCEL_PRESETS = [
 ];
 
 export default function AccountPage() {
-  const { user, refreshUser, toast } = useApp();
+  const router = useRouter();
+  const { user, refreshUser, addToCart, toast } = useApp();
   const [tab, setTab] = useState<AccountTabId>("orders");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [savedVouchers, setSavedVouchers] = useState<Voucher[]>([]);
@@ -47,6 +86,12 @@ export default function AccountPage() {
   const [returns, setReturns] = useState<ReturnItem[]>([]);
   const [wishlist, setWishlist] = useState<ProductSummary[]>([]);
   const [reviewedOrderItemIds, setReviewedOrderItemIds] = useState<Set<number>>(new Set());
+
+  // Orders filter & expanded history state
+  const [orderFilter, setOrderFilter] = useState("ALL");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<number, boolean>>({});
+  const [reorderingId, setReorderingId] = useState<number | null>(null);
 
   // Address CRUD state
   const [editingAddressId, setEditingAddressId] = useState<number | null>(null);
@@ -64,6 +109,7 @@ export default function AccountPage() {
   const [profileForm, setProfileForm] = useState({ fullName: "", phone: "", avatarUrl: "" });
   const [savingProfile, setSavingProfile] = useState(false);
   const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [showPwd, setShowPwd] = useState(false);
   const [savingPwd, setSavingPwd] = useState(false);
 
   // Cancel Order Modal state
@@ -90,6 +136,23 @@ export default function AccountPage() {
   const [payOrder, setPayOrder] = useState<OrderRecord | null>(null);
   const [simulatingPay, setSimulatingPay] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    document.title = "Tài khoản | PokéVault Store";
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCancelTargetOrder(null);
+        setPayOrder(null);
+        setReturnOrder(null);
+        setReviewItem(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const loadAll = useCallback(async () => {
     if (!user) return;
@@ -124,6 +187,28 @@ export default function AccountPage() {
       });
     }
   }, [user]);
+
+  const matchesOrderBucket = (status: string, bucket: string) => {
+    if (bucket === "ALL") return true;
+    if (bucket === "PENDING_PAYMENT") return status === "PENDING_PAYMENT";
+    if (bucket === "PROCESSING") return ["PENDING_CONFIRM", "CONFIRMED", "PACKING"].includes(status);
+    if (bucket === "SHIPPING") return status === "SHIPPING";
+    if (bucket === "DONE") return ["DELIVERED", "COMPLETED"].includes(status);
+    if (bucket === "CANCELLED") return ["CANCELLED", "RETURN_REQUESTED", "RETURN_APPROVED", "RETURN_REJECTED", "REFUNDED"].includes(status);
+    return true;
+  };
+
+  const filteredOrders = useMemo(() => {
+    const kw = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (!matchesOrderBucket(o.status, orderFilter)) return false;
+      if (!kw) return true;
+      return (
+        o.orderCode.toLowerCase().includes(kw) ||
+        o.items.some((it) => it.productName.toLowerCase().includes(kw))
+      );
+    });
+  }, [orders, orderFilter, orderSearch]);
 
   const hasPendingPayment = orders.some((o) => o.status === "PENDING_PAYMENT") || Boolean(payOrder);
   useEffect(() => {
@@ -194,6 +279,32 @@ export default function AccountPage() {
       toast("Đã xác nhận nhận hàng và cộng 1% điểm tích lũy.");
       await loadAll();
       await refreshUser();
+    } catch (e: unknown) {
+      toast((e as Error).message, "error");
+    }
+  };
+
+  const reorder = async (o: OrderRecord) => {
+    setReorderingId(o.id);
+    try {
+      let addedCount = 0;
+      for (const it of o.items) {
+        const ok = await addToCart(it.variantId, it.quantity);
+        if (ok) addedCount++;
+      }
+      if (addedCount > 0) {
+        router.push("/cart");
+      }
+    } finally {
+      setReorderingId(null);
+    }
+  };
+
+  const removeFromWishlist = async (productId: number) => {
+    try {
+      await apiFetch(`/api/v1/catalog/wishlist/${productId}`, { method: "POST" });
+      setWishlist((prev) => prev.filter((p) => p.id !== productId));
+      toast("Đã bỏ khỏi danh sách yêu thích.", "info");
     } catch (e: unknown) {
       toast((e as Error).message, "error");
     }
@@ -387,7 +498,7 @@ export default function AccountPage() {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
         <p className="text-sm text-neutral-600">Vui lòng đăng nhập để quản lý tài khoản.</p>
-        <Link href="/login" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
+        <Link href="/login?redirect=/account" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase">
           Đăng nhập
         </Link>
       </div>
@@ -404,15 +515,24 @@ export default function AccountPage() {
 
       {/* Header */}
       <div className="bg-[#FAFAFA] border border-neutral-200 p-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-black">{user.fullName}</h1>
-          <div className="text-xs text-neutral-500 mt-1">{user.email} · {user.phone || "Chưa có SĐT"}</div>
+        <div className="flex items-center gap-4">
+          {user.avatarUrl ? (
+            <img src={user.avatarUrl} alt={user.fullName} className="w-12 h-12 rounded-full object-cover border border-neutral-300" />
+          ) : (
+            <div className="w-12 h-12 rounded-full bg-black text-white flex items-center justify-center font-bold text-sm">
+              {user.fullName.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div>
+            <h1 className="text-xl font-semibold text-black">{user.fullName}</h1>
+            <div className="text-xs text-neutral-500 mt-0.5">{user.email} · {user.phone || "Chưa có SĐT"}</div>
+          </div>
         </div>
         <Link
           href="/account/points"
           className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium"
         >
-          {user.pointBalance.toLocaleString()} điểm · Điểm danh hàng ngày
+          {formatNumber(user.pointBalance)} điểm · Điểm danh hàng ngày
         </Link>
       </div>
 
@@ -434,11 +554,49 @@ export default function AccountPage() {
       {/* Orders */}
       {tab === "orders" && (
         <div key="orders" className="space-y-4 animate-tab-panel">
-          {orders.length === 0 ? (
-            <div className="border border-neutral-200 p-10 text-center text-sm text-neutral-500">Chưa có đơn hàng nào.</div>
+          {orders.length > 0 && (
+            <div className="border border-neutral-200 bg-[#FAFAFA] p-4 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                {ORDER_FILTERS.map((f) => {
+                  const count = orders.filter((o) => matchesOrderBucket(o.status, f.id)).length;
+                  const active = orderFilter === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setOrderFilter(f.id)}
+                      className={`px-2.5 py-1 text-xs font-medium border cursor-pointer transition-colors ${
+                        active ? "bg-black text-white border-black" : "bg-white text-neutral-700 border-neutral-200 hover:border-black"
+                      }`}
+                    >
+                      {f.label} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="relative max-w-md">
+                <input
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="Tìm theo mã đơn hoặc tên sản phẩm..."
+                  className="w-full pl-3 pr-9 py-2 border border-neutral-300 bg-white focus:border-black text-xs"
+                />
+                <Search className="w-4 h-4 text-neutral-400 absolute right-3 top-2.5" />
+              </div>
+            </div>
+          )}
+
+          {filteredOrders.length === 0 ? (
+            <div className="border border-neutral-200 bg-white p-10 text-center text-sm text-neutral-500">
+              {orders.length === 0 ? "Chưa có đơn hàng nào." : "Không tìm thấy đơn hàng phù hợp."}
+            </div>
           ) : (
-            orders.map((o) => {
+            filteredOrders.map((o) => {
               const st = ORDER_STATUS_META[o.status] || { label: o.status, color: "bg-neutral-100 text-neutral-700 border-neutral-200" };
+              const showInvoice = o.status !== "CANCELLED" || o.paymentStatus === "PAID";
+              const canReorder = ["DELIVERED", "COMPLETED", "CANCELLED"].includes(o.status);
+              const historyOpen = Boolean(expandedHistoryIds[o.id]);
+
               return (
                 <div key={o.id} className="bg-white border border-neutral-200 p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 pb-3">
@@ -453,13 +611,21 @@ export default function AccountPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className={`px-2.5 py-0.5 text-[11px] font-medium border ${st.color}`}>{st.label}</span>
-                      <button
-                        onClick={() => downloadPdf(o.id, o.orderCode)}
-                        className="px-2.5 py-1 border border-neutral-300 text-xs hover:border-black flex items-center gap-1 text-black cursor-pointer"
-                      >
-                        <FileText className="w-3.5 h-3.5" /> Hóa đơn PDF
-                      </button>
+                      {showInvoice && (
+                        <button
+                          type="button"
+                          onClick={() => downloadPdf(o.id, o.orderCode)}
+                          className="px-2.5 py-1 border border-neutral-300 text-xs hover:border-black flex items-center gap-1 text-black cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" /> Hóa đơn PDF
+                        </button>
+                      )}
                     </div>
+                  </div>
+
+                  {/* Shipping Info */}
+                  <div className="text-xs text-neutral-600 bg-[#FAFAFA] border border-neutral-100 px-3 py-2">
+                    <span className="font-medium text-black">Giao tới:</span> {o.receiverName} ({o.receiverPhone}) · {o.shippingAddressFull}
                   </div>
 
                   <div className="space-y-3">
@@ -468,21 +634,22 @@ export default function AccountPage() {
                       const alreadyReviewed = reviewedOrderItemIds.has(it.id);
                       return (
                         <div key={it.id} className="flex items-center gap-3 text-xs">
-                          <img src={it.productImage || ""} alt={it.productName} className="w-12 h-12 object-contain bg-[#FAFAFA] border border-neutral-100 p-1" />
+                          <img src={it.productImage || ""} alt={it.productName} className="w-12 h-12 object-contain bg-[#FAFAFA] border border-neutral-100 p-1 shrink-0" />
                           <div className="flex-1 min-w-0">
-                            <Link href={`/products/${it.productSlug}`} className="font-medium text-black hover:text-[#5C5C5C]">{it.productName}</Link>
-                            <div className="text-neutral-500">{it.variantSummary} × {it.quantity}</div>
+                            <Link href={`/products/${it.productSlug}`} className="font-medium text-black hover:text-[#5C5C5C] line-clamp-1">{it.productName}</Link>
+                            <div className="text-neutral-500">{formatVariantSummary(it.variantSummary)} × {it.quantity}</div>
                           </div>
-                          <div className="font-semibold text-black">{formatVnd(it.lineTotal)}</div>
+                          <div className="font-semibold text-black shrink-0">{formatVnd(it.lineTotal)}</div>
                           {canReview && (
                             alreadyReviewed ? (
-                              <span className="px-2.5 py-1 border border-neutral-200 bg-[#FAFAFA] text-neutral-500 text-xs">
+                              <span className="px-2.5 py-1 border border-neutral-200 bg-[#FAFAFA] text-neutral-500 text-xs shrink-0">
                                 Đã đánh giá
                               </span>
                             ) : (
                               <button
+                                type="button"
                                 onClick={() => setReviewItem({ orderItemId: it.id, productName: it.productName })}
-                                className="px-2.5 py-1 border border-black text-black hover:bg-black hover:text-white text-xs flex items-center gap-1 cursor-pointer"
+                                className="px-2.5 py-1 border border-black text-black hover:bg-black hover:text-white text-xs flex items-center gap-1 cursor-pointer shrink-0"
                               >
                                 <Star className="w-3 h-3" /> Đánh giá
                               </button>
@@ -493,22 +660,59 @@ export default function AccountPage() {
                     })}
                   </div>
 
-                  <div className="bg-[#FAFAFA] border border-neutral-100 p-3 text-xs space-y-1">
-                    <div className="font-medium text-black">Lịch sử trạng thái</div>
-                    {o.histories.map((h, i) => (
-                      <div key={i} className="flex items-start gap-2 text-neutral-600">
-                        <span className="text-neutral-400 shrink-0">{formatDateTime(h.createdAt)}</span>
-                        <span className="font-medium text-black">[{h.toStatus}]</span>
-                        <span>{h.note}</span>
+                  {/* Price breakdown */}
+                  <div className="border-t border-neutral-100 pt-3 grid sm:grid-cols-2 gap-3 text-xs">
+                    <div className="text-neutral-600 space-y-1">
+                      <div>
+                        Thanh toán: <strong className="text-black">{PAYMENT_METHOD_LABEL[o.paymentMethod] || o.paymentMethod}</strong> ·{" "}
+                        <span>{PAYMENT_STATUS_LABEL[o.paymentStatus] || o.paymentStatus}</span>
                       </div>
-                    ))}
+                      {o.cancelReason && <div className="text-red-700">Lý do hủy: {o.cancelReason}</div>}
+                    </div>
+                    <div className="space-y-1 sm:text-right text-neutral-600">
+                      <div>Tạm tính: <span className="text-black font-medium">{formatVnd(o.subtotal)}</span></div>
+                      {(o.voucherDiscount || 0) > 0 && (
+                        <div>Mã {o.voucherCode}: <span className="text-black">-{formatVnd(o.voucherDiscount)}</span></div>
+                      )}
+                      {(o.pointDiscount || 0) > 0 && (
+                        <div>Điểm thưởng ({formatNumber(o.pointsUsed)}): <span className="text-black">-{formatVnd(o.pointDiscount)}</span></div>
+                      )}
+                      <div>
+                        Phí ship: <span className="text-black">+{formatVnd(o.shippingFee)}</span>
+                        {(o.shippingDiscount || 0) > 0 && <span> (giảm -{formatVnd(o.shippingDiscount)})</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Collapsible History */}
+                  <div className="bg-[#FAFAFA] border border-neutral-100 px-3 py-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedHistoryIds((prev) => ({ ...prev, [o.id]: !prev[o.id] }))}
+                      className="w-full flex items-center justify-between font-medium text-black cursor-pointer"
+                    >
+                      <span>Tiến trình đơn hàng ({o.histories.length} mốc)</span>
+                      {historyOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    </button>
+                    {historyOpen && (
+                      <div className="mt-2 pt-2 border-t border-neutral-200 space-y-1.5">
+                        {o.histories.map((h, i) => (
+                          <div key={i} className="flex flex-wrap items-start gap-2 text-neutral-600">
+                            <span className="text-neutral-400 shrink-0">{formatDateTime(h.createdAt)}</span>
+                            <span className="font-medium text-black">
+                              {ORDER_STATUS_META[h.toStatus]?.label || h.toStatus}:
+                            </span>
+                            <span>{h.note}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-neutral-200">
-                    <div className="text-xs text-neutral-500 flex flex-wrap items-center gap-2">
+                    <div className="text-xs text-neutral-600 flex flex-wrap items-center gap-2">
                       <span>
-                        {o.paymentMethod} ({o.paymentStatus}) · Tổng thanh toán:{" "}
-                        <strong className="text-sm text-black">{formatVnd(o.grandTotal)}</strong>
+                        Tổng thanh toán: <strong className="text-sm text-black">{formatVnd(o.grandTotal)}</strong>
                       </span>
                       {o.status === "PENDING_PAYMENT" && o.paymentExpiresAt && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-neutral-300 bg-[#FAFAFA] text-black text-[11px] font-medium">
@@ -522,6 +726,7 @@ export default function AccountPage() {
                     <div className="flex flex-wrap gap-2">
                       {o.status === "PENDING_PAYMENT" && o.paymentInfo && (
                         <button
+                          type="button"
                           onClick={() => setPayOrder(o)}
                           className="px-3.5 py-1.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
                         >
@@ -530,6 +735,7 @@ export default function AccountPage() {
                       )}
                       {(o.status === "PENDING_PAYMENT" || o.status === "PENDING_CONFIRM") && (
                         <button
+                          type="button"
                           onClick={() => { setCancelTargetOrder(o); setCancelPreset(CANCEL_PRESETS[0]); setCancelCustomReason(""); }}
                           className="px-3.5 py-1.5 border border-neutral-300 text-neutral-700 hover:border-black hover:text-black text-xs font-medium cursor-pointer"
                         >
@@ -539,12 +745,14 @@ export default function AccountPage() {
                       {o.status === "DELIVERED" && (
                         <>
                           <button
+                            type="button"
                             onClick={() => setReturnOrder(o)}
                             className="px-3.5 py-1.5 border border-neutral-300 text-black hover:border-black text-xs font-medium cursor-pointer"
                           >
                             Yêu cầu đổi trả
                           </button>
                           <button
+                            type="button"
                             onClick={() => completeOrder(o.id)}
                             className="px-3.5 py-1.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
                           >
@@ -554,10 +762,21 @@ export default function AccountPage() {
                       )}
                       {o.status === "RETURN_REJECTED" && (
                         <button
+                          type="button"
                           onClick={() => completeOrder(o.id)}
                           className="px-3.5 py-1.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" /> Hoàn tất đơn hàng (+1% điểm)
+                        </button>
+                      )}
+                      {canReorder && (
+                        <button
+                          type="button"
+                          disabled={reorderingId === o.id}
+                          onClick={() => reorder(o)}
+                          className="px-3.5 py-1.5 border border-neutral-300 hover:border-black text-black text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> {reorderingId === o.id ? "Đang thêm..." : "Mua lại"}
                         </button>
                       )}
                     </div>
@@ -602,6 +821,7 @@ export default function AccountPage() {
                         <div className="flex items-start justify-between gap-2">
                           <span className="font-semibold text-sm text-black">{v.title}</span>
                           <button
+                            type="button"
                             onClick={() => { navigator.clipboard?.writeText(v.code); toast(`Đã sao chép mã ${v.code}.`); }}
                             className="font-mono border border-neutral-200 bg-[#FAFAFA] hover:border-black px-2 py-0.5 flex items-center gap-1 cursor-pointer shrink-0"
                           >
@@ -649,6 +869,7 @@ export default function AccountPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-neutral-100">
                     <button
+                      type="button"
                       onClick={() => {
                         setEditingAddressId(a.id);
                         setAddrForm({
@@ -667,6 +888,7 @@ export default function AccountPage() {
                     </button>
                     {!a.isDefault && (
                       <button
+                        type="button"
                         onClick={() => setDefaultAddress(a)}
                         className="px-2.5 py-1 border border-neutral-300 hover:border-black text-black cursor-pointer"
                       >
@@ -674,6 +896,7 @@ export default function AccountPage() {
                       </button>
                     )}
                     <button
+                      type="button"
                       onClick={() => deleteAddress(a.id)}
                       className="ml-auto px-2.5 py-1 text-neutral-500 hover:text-black flex items-center gap-1 cursor-pointer"
                     >
@@ -692,12 +915,9 @@ export default function AccountPage() {
             <input required placeholder="Họ tên người nhận" value={addrForm.receiverName} onChange={(e) => setAddrForm({ ...addrForm, receiverName: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
             <input required placeholder="Số điện thoại (10 số)" value={addrForm.phone} onChange={(e) => setAddrForm({ ...addrForm, phone: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
             <select value={addrForm.province} onChange={(e) => setAddrForm({ ...addrForm, province: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black">
-              <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-              <option value="Hà Nội">Hà Nội</option>
-              <option value="Đà Nẵng">Đà Nẵng</option>
-              <option value="Bình Dương">Bình Dương</option>
-              <option value="Đồng Nai">Đồng Nai</option>
-              <option value="Cần Thơ">Cần Thơ</option>
+              {VIETNAM_PROVINCES.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
             </select>
             <div className="grid grid-cols-2 gap-2">
               <input required placeholder="Quận/Huyện" value={addrForm.district} onChange={(e) => setAddrForm({ ...addrForm, district: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
@@ -730,26 +950,46 @@ export default function AccountPage() {
           ) : (
             returns.map((r) => (
               <div key={r.id} className="bg-white border border-neutral-200 p-5 text-xs space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="font-semibold text-sm text-black">Đơn #{r.orderCode} · {r.reasonCode}</span>
-                  <span className="px-2 py-0.5 border border-neutral-300 bg-[#FAFAFA] text-black font-medium">{r.status}</span>
+                <div className="flex flex-wrap justify-between gap-2">
+                  <span className="font-semibold text-sm text-black">
+                    Đơn #{r.orderCode} · {RETURN_REASON_LABEL[r.reasonCode] || r.reasonCode}
+                  </span>
+                  <span className="px-2 py-0.5 border border-neutral-300 bg-[#FAFAFA] text-black font-medium">
+                    {RETURN_STATUS_LABEL[r.status] || r.status}
+                  </span>
                 </div>
                 <p className="text-neutral-600">{r.description}</p>
-                <div>Phương thức hoàn: <strong className="text-black">{r.refundMethod}</strong> · Số tiền: <strong className="text-black">{formatVnd(r.refundAmount)}</strong></div>
-                {r.adminNote && <div className="text-neutral-700">Phản hồi: {r.adminNote}</div>}
+                <div>
+                  Phương thức hoàn: <strong className="text-black">{REFUND_METHOD_LABEL[r.refundMethod] || r.refundMethod}</strong> · Số tiền:{" "}
+                  <strong className="text-black">{formatVnd(r.refundAmount)}</strong>
+                </div>
+                {r.adminNote && <div className="text-neutral-700">Phản hồi CSKH: {r.adminNote}</div>}
               </div>
             ))
           )}
         </div>
       )}
 
-      {/* Wishlist */}
+      {/* Wishlist with direct Remove button */}
       {tab === "wishlist" && (
         <div key="wishlist" className="grid grid-cols-2 lg:grid-cols-4 gap-5 animate-tab-panel">
           {wishlist.length === 0 ? (
-            <div className="col-span-4 border border-neutral-200 p-10 text-center text-sm text-neutral-500">Chưa có sản phẩm yêu thích.</div>
+            <div className="col-span-2 lg:col-span-4 border border-neutral-200 p-10 text-center text-sm text-neutral-500">
+              Chưa có sản phẩm yêu thích.
+            </div>
           ) : (
-            wishlist.map((p) => <ProductCard key={p.id} product={p} />)
+            wishlist.map((p) => (
+              <div key={p.id} className="flex flex-col">
+                <ProductCard product={p} />
+                <button
+                  type="button"
+                  onClick={() => removeFromWishlist(p.id)}
+                  className="mt-2 py-1.5 border border-neutral-200 hover:border-black text-[11px] text-neutral-600 hover:text-black inline-flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" /> Bỏ yêu thích
+                </button>
+              </div>
+            ))
           )}
         </div>
       )}
@@ -773,7 +1013,12 @@ export default function AccountPage() {
             </div>
             <div>
               <label className="text-neutral-600 font-medium">URL ảnh đại diện (tùy chọn)</label>
-              <input value={profileForm.avatarUrl} onChange={(e) => setProfileForm({ ...profileForm, avatarUrl: e.target.value })} placeholder="https://..." className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+              <div className="mt-1 flex items-center gap-3">
+                <input value={profileForm.avatarUrl} onChange={(e) => setProfileForm({ ...profileForm, avatarUrl: e.target.value })} placeholder="https://..." className="flex-1 px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+                {profileForm.avatarUrl && (
+                  <img src={profileForm.avatarUrl} alt="Xem trước" className="w-10 h-10 rounded-full object-cover border border-neutral-200 shrink-0" />
+                )}
+              </div>
             </div>
             <button disabled={savingProfile} className="w-full py-3 bg-black hover:bg-neutral-800 text-white font-medium uppercase disabled:opacity-50 cursor-pointer">
               {savingProfile ? "Đang lưu..." : "Lưu thông tin"}
@@ -781,18 +1026,27 @@ export default function AccountPage() {
           </form>
 
           <form onSubmit={savePassword} className="bg-[#FAFAFA] border border-neutral-200 p-6 space-y-4 text-xs">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-black">Đổi mật khẩu</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-black">Đổi mật khẩu</h2>
+              <button
+                type="button"
+                onClick={() => setShowPwd((s) => !s)}
+                className="inline-flex items-center gap-1 text-neutral-600 hover:text-black cursor-pointer"
+              >
+                {showPwd ? <><EyeOff className="w-3.5 h-3.5" /> Ẩn</> : <><Eye className="w-3.5 h-3.5" /> Hiện</>}
+              </button>
+            </div>
             <div>
               <label className="text-neutral-600 font-medium">Mật khẩu hiện tại *</label>
-              <input type="password" required value={pwdForm.currentPassword} onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+              <input type={showPwd ? "text" : "password"} required value={pwdForm.currentPassword} onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
             </div>
             <div>
               <label className="text-neutral-600 font-medium">Mật khẩu mới *</label>
-              <input type="password" required minLength={6} value={pwdForm.newPassword} onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+              <input type={showPwd ? "text" : "password"} required minLength={6} value={pwdForm.newPassword} onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
             </div>
             <div>
               <label className="text-neutral-600 font-medium">Xác nhận mật khẩu mới *</label>
-              <input type="password" required minLength={6} value={pwdForm.confirmPassword} onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
+              <input type={showPwd ? "text" : "password"} required minLength={6} value={pwdForm.confirmPassword} onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })} className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black" />
             </div>
             <button disabled={savingPwd} className="w-full py-3 bg-black hover:bg-neutral-800 text-white font-medium uppercase disabled:opacity-50 cursor-pointer">
               {savingPwd ? "Đang cập nhật..." : "Đổi mật khẩu"}
@@ -805,7 +1059,10 @@ export default function AccountPage() {
       {cancelTargetOrder && (
         <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form onSubmit={confirmCancelOrder} className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-4 text-xs">
-            <h3 className="font-semibold text-base text-black">Hủy đơn hàng — #{cancelTargetOrder.orderCode}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-base text-black">Hủy đơn hàng — #{cancelTargetOrder.orderCode}</h3>
+              <button type="button" onClick={() => setCancelTargetOrder(null)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
+            </div>
             <p className="text-neutral-500">Chọn lý do hủy đơn (các mã giảm giá và điểm đã dùng sẽ được hoàn lại tự động):</p>
             <div className="space-y-2">
               {CANCEL_PRESETS.map((reason) => (
@@ -859,8 +1116,8 @@ export default function AccountPage() {
                   </p>
                 )}
               </div>
-              <button type="button" onClick={() => setPayOrder(null)} className="px-2.5 py-1 border border-neutral-300 hover:border-black cursor-pointer">
-                Đóng
+              <button type="button" onClick={() => setPayOrder(null)} className="p-1 text-neutral-500 hover:text-black cursor-pointer" aria-label="Đóng">
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -912,7 +1169,10 @@ export default function AccountPage() {
       {returnOrder && (
         <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form onSubmit={submitReturn} className="animate-modal-in bg-white border border-neutral-200 max-w-lg w-full p-6 space-y-3 text-xs">
-            <h3 className="font-semibold text-base text-black">Yêu cầu đổi trả — #{returnOrder.orderCode}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-base text-black">Yêu cầu đổi trả — #{returnOrder.orderCode}</h3>
+              <button type="button" onClick={() => setReturnOrder(null)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
+            </div>
             <select value={retForm.reasonCode} onChange={(e) => setRetForm({ ...retForm, reasonCode: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
               <option value="DAMAGED_IN_TRANSIT">Hư hại trong quá trình vận chuyển</option>
               <option value="CONDITION_MISMATCH">Tình trạng thẻ không đúng mô tả</option>
@@ -944,7 +1204,10 @@ export default function AccountPage() {
       {reviewItem && (
         <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form onSubmit={submitReview} className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-3 text-xs">
-            <h3 className="font-semibold text-base text-black">Đánh giá: {reviewItem.productName}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-base text-black">Đánh giá: {reviewItem.productName}</h3>
+              <button type="button" onClick={() => setReviewItem(null)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
+            </div>
             <p className="text-neutral-600 bg-[#FAFAFA] border border-neutral-200 p-2.5">
               Đánh giá văn bản nhận +300 điểm, đính kèm hình ảnh nhận thêm +300 điểm.
             </p>

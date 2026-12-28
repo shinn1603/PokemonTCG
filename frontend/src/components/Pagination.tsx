@@ -49,6 +49,7 @@ export default function Pagination({
         <strong className="text-black">{totalElements}</strong> sản phẩm
       </div>
 
+      {safeTotalPages > 1 && (
       <nav aria-label="Phân trang sản phẩm" className="flex items-center gap-1.5">
         <button
           type="button"
@@ -94,6 +95,7 @@ export default function Pagination({
           <ChevronRight className="w-4 h-4" />
         </button>
       </nav>
+      )}
     </div>
   );
 }

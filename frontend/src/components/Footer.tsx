@@ -17,10 +17,10 @@ export default function Footer() {
         <div className="space-y-2.5">
           <h4 className="font-bold uppercase tracking-wider text-xs text-white">Chính sách</h4>
           <ul className="space-y-2 text-neutral-400">
-            <li><Link href="/blog" className="hover:text-white transition">Chính sách đổi trả &amp; bảo hành</Link></li>
-            <li><Link href="/blog" className="hover:text-white transition">Chính sách giao hàng</Link></li>
-            <li><Link href="/blog" className="hover:text-white transition">Chính sách thanh toán</Link></li>
-            <li><Link href="/blog" className="hover:text-white transition">Chính sách bảo mật</Link></li>
+            <li><Link href="/policies#returns" className="hover:text-white transition">Chính sách đổi trả &amp; bảo hành</Link></li>
+            <li><Link href="/policies#shipping" className="hover:text-white transition">Chính sách giao hàng</Link></li>
+            <li><Link href="/policies#payment" className="hover:text-white transition">Chính sách thanh toán</Link></li>
+            <li><Link href="/policies#privacy" className="hover:text-white transition">Chính sách bảo mật</Link></li>
           </ul>
         </div>
 

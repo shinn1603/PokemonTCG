@@ -12,22 +12,36 @@ export default function ProductCard({ product }: { product: ProductSummary }) {
   const [adding, setAdding] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
 
-  const defaultVariant = product.variants.find((v) => v.availableStock > 0) || product.variants[0];
+  const flashVariant = product.variants.find((v) => v.availableStock > 0 && v.flashSalePrice != null);
+  const defaultVariant = flashVariant || product.variants.find((v) => v.availableStock > 0) || product.variants[0];
   const isCompared = compareIds.includes(product.id);
   const outOfStock = product.totalAvailableStock <= 0;
-  const hasDiscount =
-    defaultVariant?.originalPrice != null && defaultVariant.originalPrice > defaultVariant.price;
-  const discountPct = hasDiscount && defaultVariant?.originalPrice
-    ? Math.round(((defaultVariant.originalPrice - defaultVariant.price) / defaultVariant.originalPrice) * 100)
-    : 0;
+
+  const isFlashSale = defaultVariant?.flashSalePrice != null && defaultVariant.flashSalePrice < defaultVariant.price;
+  const displayPrice = isFlashSale ? defaultVariant!.flashSalePrice! : product.minPrice;
+  const hasPriceRange = !isFlashSale && product.maxPrice > product.minPrice && product.variants.length > 1;
+
+  const comparePrice = isFlashSale
+    ? defaultVariant?.price
+    : defaultVariant?.originalPrice != null && defaultVariant.originalPrice > defaultVariant.price
+    ? defaultVariant.originalPrice
+    : null;
+
+  const effectiveDefaultPrice = isFlashSale ? defaultVariant!.flashSalePrice! : defaultVariant?.price || 0;
+  const discountPct =
+    comparePrice && comparePrice > effectiveDefaultPrice
+      ? Math.round(((comparePrice - effectiveDefaultPrice) / comparePrice) * 100)
+      : 0;
 
   const handleQuickAdd = async () => {
     if (!defaultVariant || outOfStock || adding) return;
     setAdding(true);
     try {
-      await addToCart(defaultVariant.id, 1);
-      setJustAdded(true);
-      setTimeout(() => setJustAdded(false), 1200);
+      const ok = await addToCart(defaultVariant.id, 1);
+      if (ok) {
+        setJustAdded(true);
+        setTimeout(() => setJustAdded(false), 1200);
+      }
     } finally {
       setAdding(false);
     }
@@ -37,7 +51,7 @@ export default function ProductCard({ product }: { product: ProductSummary }) {
     <div className="group bg-white/80 hover:bg-white p-2 -m-2 transition-colors duration-200 flex flex-col">
       {/* Square clean thumbnail */}
       <div className="relative aspect-square bg-[#FAFAFA] border border-neutral-200/80 group-hover:border-neutral-400 transition-colors duration-200 overflow-hidden">
-        <Link href={`/products/${product.slug}`} className="w-full h-full flex items-center justify-center p-5 cursor-pointer">
+        <Link href={`/products/${product.slug}`} className="w-full h-full flex items-center justify-center p-4 sm:p-5 cursor-pointer">
           <img
             src={product.baseImageUrl || "https://images.pokemontcg.io/sv3pt5/symbol.png"}
             alt={product.name}
@@ -47,18 +61,20 @@ export default function ProductCard({ product }: { product: ProductSummary }) {
         </Link>
 
         {/* Minimal Top Tags */}
-        <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 pointer-events-none">
+        <div className="absolute top-2 left-2 flex flex-col gap-1 pointer-events-none">
           {outOfStock ? (
-            <span className="px-2 py-0.5 text-[11px] font-medium bg-neutral-900 text-white">Hết hàng</span>
+            <span className="px-2 py-0.5 text-[10px] sm:text-[11px] font-medium bg-neutral-900 text-white">Hết hàng</span>
+          ) : isFlashSale ? (
+            <span className="px-2 py-0.5 text-[10px] sm:text-[11px] font-medium bg-black text-white">Flash Sale -{discountPct}%</span>
           ) : product.preorder ? (
-            <span className="px-2 py-0.5 text-[11px] font-medium bg-black text-white">Sắp về</span>
-          ) : hasDiscount && discountPct > 0 ? (
-            <span className="px-2 py-0.5 text-[11px] font-medium bg-black text-white">-{discountPct}%</span>
+            <span className="px-2 py-0.5 text-[10px] sm:text-[11px] font-medium bg-black text-white">Sắp về</span>
+          ) : discountPct > 0 ? (
+            <span className="px-2 py-0.5 text-[10px] sm:text-[11px] font-medium bg-black text-white">-{discountPct}%</span>
           ) : null}
         </div>
 
-        {/* Slide-up Hover Quick Actions (always accessible on touch) */}
-        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex gap-1.5 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-within:opacity-100 focus-within:translate-y-0 max-md:opacity-100 max-md:translate-y-0 transition-[opacity,transform] duration-200">
+        {/* Desktop Slide-up Hover Quick Actions (hidden on mobile so card artwork stays unobstructed) */}
+        <div className="hidden md:flex absolute bottom-2.5 left-2.5 right-2.5 gap-1.5 opacity-0 translate-y-1.5 group-hover:opacity-100 group-hover:translate-y-0 focus-within:opacity-100 focus-within:translate-y-0 transition-[opacity,transform] duration-200">
           <button
             type="button"
             disabled={outOfStock || !defaultVariant || adding}
@@ -102,11 +118,45 @@ export default function ProductCard({ product }: { product: ProductSummary }) {
         >
           {product.name}
         </Link>
-        <div className="mt-1.5 flex items-baseline gap-2">
-          <span className="text-[14px] font-bold text-black">{formatVnd(product.minPrice)}</span>
-          {hasDiscount && (
-            <span className="text-xs text-neutral-400 line-through">{formatVnd(defaultVariant?.originalPrice)}</span>
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-[14px] font-bold text-black">
+            {hasPriceRange ? `Từ ${formatVnd(displayPrice)}` : formatVnd(displayPrice)}
+          </span>
+          {!hasPriceRange && comparePrice && comparePrice > displayPrice && (
+            <span className="text-xs text-neutral-400 line-through">{formatVnd(comparePrice)}</span>
           )}
+        </div>
+
+        {/* Clean Mobile Action Row below product info (zero artwork overlap) */}
+        <div className="flex md:hidden gap-1.5 mt-2.5 pt-1">
+          <button
+            type="button"
+            disabled={outOfStock || !defaultVariant || adding}
+            onClick={handleQuickAdd}
+            className="flex-1 bg-black hover:bg-neutral-800 text-white text-[11px] font-medium py-1.5 px-2 flex items-center justify-center gap-1 disabled:bg-neutral-300 cursor-pointer"
+          >
+            {adding ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : justAdded ? (
+              <Check className="w-3 h-3" />
+            ) : (
+              <ShoppingBag className="w-3 h-3" />
+            )}
+            <span>{outOfStock ? "Hết hàng" : justAdded ? "Đã thêm" : "Thêm giỏ"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleCompare(product.id)}
+            title="So sánh"
+            aria-label="So sánh sản phẩm"
+            className={`px-2 border cursor-pointer ${
+              isCompared
+                ? "bg-black text-white border-black"
+                : "bg-white text-black border-neutral-300"
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
     </div>

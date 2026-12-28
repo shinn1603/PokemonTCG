@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
-import { AlertCircle } from "lucide-react";
+import React, { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AlertCircle, Eye, EyeOff } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { UserProfile } from "@/lib/types";
 import { useApp } from "@/context/AppContext";
@@ -14,16 +14,37 @@ interface AuthRes {
   user: UserProfile;
 }
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTarget = searchParams.get("redirect");
   const { loginWithTokens, toast } = useApp();
+
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("trainer@pokevault.vn");
-  const [password, setPassword] = useState("Trainer123!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.title = mode === "login" ? "Đăng nhập | PokéVault Store" : "Đăng ký | PokéVault Store";
+  }, [mode]);
+
+  const navigateAfterAuth = (user: UserProfile) => {
+    if (redirectTarget && redirectTarget.startsWith("/") && !redirectTarget.startsWith("//")) {
+      router.push(redirectTarget);
+      return;
+    }
+    if (["ADMIN", "STAFF_WAREHOUSE", "STAFF_CSKH"].includes(user.role)) {
+      router.push("/admin");
+    } else {
+      router.push("/");
+    }
+  };
 
   const performLogin = async (loginEmail: string, loginPass: string) => {
     setErrorMsg(null);
@@ -35,11 +56,7 @@ export default function LoginPage() {
       });
       await loginWithTokens(res.data.accessToken, res.data.refreshToken, res.data.user);
       toast("Đăng nhập thành công.");
-      if (["ADMIN", "STAFF_WAREHOUSE", "STAFF_CSKH"].includes(res.data.user.role)) {
-        router.push("/admin");
-      } else {
-        router.push("/");
-      }
+      navigateAfterAuth(res.data.user);
     } catch (err: unknown) {
       const msg = (err as Error).message;
       setErrorMsg(msg);
@@ -55,16 +72,24 @@ export default function LoginPage() {
       await performLogin(email, password);
       return;
     }
+    if (password.length < 6) {
+      setErrorMsg("Mật khẩu phải có ít nhất 6 ký tự.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setErrorMsg("Xác nhận mật khẩu không khớp.");
+      return;
+    }
     setErrorMsg(null);
     setLoading(true);
     try {
       const res = await apiFetch<AuthRes>("/api/v1/auth/register", {
         method: "POST",
-        body: JSON.stringify({ email, password, fullName, phone })
+        body: JSON.stringify({ email: email.trim(), password, fullName: fullName.trim(), phone: phone.trim() })
       });
       await loginWithTokens(res.data.accessToken, res.data.refreshToken, res.data.user);
       toast("Đăng ký tài khoản thành công.");
-      router.push("/");
+      navigateAfterAuth(res.data.user);
     } catch (err: unknown) {
       const msg = (err as Error).message;
       setErrorMsg(msg);
@@ -89,13 +114,23 @@ export default function LoginPage() {
       });
       await loginWithTokens(res.data.accessToken, res.data.refreshToken, res.data.user);
       toast(`Đăng nhập bằng ${provider === "GOOGLE" ? "Google" : "Facebook"} thành công.`);
-      router.push("/");
+      navigateAfterAuth(res.data.user);
     } catch (err: unknown) {
       const msg = (err as Error).message;
       setErrorMsg(msg);
       toast(msg, "error");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleModeChange = (next: "login" | "register") => {
+    setMode(next);
+    setErrorMsg(null);
+    if (next === "register") {
+      setEmail("");
+      setPassword("");
+      setConfirmPassword("");
     }
   };
 
@@ -109,7 +144,7 @@ export default function LoginPage() {
               { id: "register", label: "Đăng ký" }
             ]}
             activeId={mode}
-            onChange={(next) => { setMode(next); setErrorMsg(null); }}
+            onChange={handleModeChange}
             variant="underline"
           />
         </div>
@@ -125,7 +160,7 @@ export default function LoginPage() {
           {mode === "register" && (
             <>
               <div>
-                <label className="text-xs font-medium text-neutral-700">Họ và tên</label>
+                <label className="text-xs font-medium text-neutral-700">Họ và tên *</label>
                 <input
                   required
                   value={fullName}
@@ -146,28 +181,55 @@ export default function LoginPage() {
             </>
           )}
           <div>
-            <label className="text-xs font-medium text-neutral-700">Email</label>
+            <label className="text-xs font-medium text-neutral-700">Email *</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@example.com"
               className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-sm"
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-neutral-700">Mật khẩu</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-sm"
-            />
+            <label className="text-xs font-medium text-neutral-700">Mật khẩu *</label>
+            <div className="relative mt-1">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Tối thiểu 6 ký tự"
+                className="w-full pl-3 pr-10 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-black cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
+          {mode === "register" && (
+            <div>
+              <label className="text-xs font-medium text-neutral-700">Xác nhận mật khẩu *</label>
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Nhập lại mật khẩu"
+                className="mt-1 w-full px-3 py-2.5 border border-neutral-300 bg-white focus:border-black focus:outline-none text-sm"
+              />
+            </div>
+          )}
           <button
             disabled={loading}
-            className="w-full py-3 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:opacity-50"
+            className="w-full py-3 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:opacity-50 cursor-pointer"
           >
             {loading ? "Đang xử lý..." : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
           </button>
@@ -184,7 +246,7 @@ export default function LoginPage() {
             type="button"
             disabled={loading}
             onClick={() => quickOAuth("GOOGLE")}
-            className="py-2.5 border border-neutral-300 bg-white text-black text-xs font-medium hover:border-black"
+            className="py-2.5 border border-neutral-300 bg-white text-black text-xs font-medium hover:border-black cursor-pointer"
           >
             Google
           </button>
@@ -192,7 +254,7 @@ export default function LoginPage() {
             type="button"
             disabled={loading}
             onClick={() => quickOAuth("FACEBOOK")}
-            className="py-2.5 border border-neutral-300 bg-white text-black text-xs font-medium hover:border-black"
+            className="py-2.5 border border-neutral-300 bg-white text-black text-xs font-medium hover:border-black cursor-pointer"
           >
             Facebook
           </button>
@@ -205,7 +267,7 @@ export default function LoginPage() {
         <p className="text-xs text-neutral-500">Chọn một tài khoản để đăng nhập nhanh:</p>
         <div className="space-y-2 text-xs">
           {[
-            { label: "Khách hàng (50.000 điểm)", email: "trainer@pokevault.vn", pass: "Trainer123!" },
+            { label: "Khách hàng thành viên", email: "trainer@pokevault.vn", pass: "Trainer123!" },
             { label: "Quản trị viên (Admin)", email: "admin@pokevault.vn", pass: "Admin123!" },
             { label: "Nhân viên kho", email: "warehouse@pokevault.vn", pass: "Staff123!" },
             { label: "Nhân viên CSKH", email: "cskh@pokevault.vn", pass: "Staff123!" }
@@ -220,7 +282,7 @@ export default function LoginPage() {
                 setPassword(acc.pass);
                 performLogin(acc.email, acc.pass);
               }}
-              className="w-full text-left p-3 bg-white border border-neutral-200 hover:border-black flex items-center justify-between gap-2 transition-colors"
+              className="w-full text-left p-3 bg-white border border-neutral-200 hover:border-black flex items-center justify-between gap-2 transition-colors cursor-pointer"
             >
               <div>
                 <div className="font-medium text-black">{acc.label}</div>
@@ -232,5 +294,13 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="max-w-4xl mx-auto p-12 text-center text-xs text-neutral-500">Đang tải...</div>}>
+      <LoginContent />
+    </Suspense>
   );
 }

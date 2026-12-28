@@ -15,6 +15,10 @@ export default function CartPage() {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   useEffect(() => {
+    document.title = "Giỏ hàng | PokéVault Store";
+  }, []);
+
+  useEffect(() => {
     const items = cart?.items || [];
     setSelectedIds((prev) => {
       if (items.length === 0) return [];
@@ -51,8 +55,8 @@ export default function CartPage() {
     setSelectedIds(cart.items.filter((i) => !i.preorder).map((i) => i.id));
   };
 
-  const updateQty = async (itemId: number, qty: number) => {
-    if (qty < 1) return;
+  const updateQty = async (itemId: number, qty: number, maxStock: number) => {
+    if (qty < 1 || qty > maxStock) return;
     try {
       await apiFetch<CartData>(`/api/v1/cart/items/${itemId}`, {
         method: "PUT",
@@ -102,7 +106,7 @@ export default function CartPage() {
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="text-xl font-semibold text-black">Giỏ hàng</h1>
         <p className="text-sm text-neutral-500">Vui lòng đăng nhập để xem giỏ hàng và tiến hành đặt mua.</p>
-        <Link href="/login" className="inline-block px-6 py-2.5 bg-black text-white text-xs font-medium uppercase tracking-wide">
+        <Link href="/login?redirect=/cart" className="inline-block px-6 py-2.5 bg-black text-white text-xs font-medium uppercase tracking-wide">
           Đăng nhập
         </Link>
       </div>
@@ -141,7 +145,7 @@ export default function CartPage() {
       )}
 
       {!cart || cart.items.length === 0 ? (
-        <div className="border border-neutral-200 p-12 text-center space-y-4">
+        <div className="border border-neutral-200 bg-white p-12 text-center space-y-4">
           <p className="text-sm text-neutral-500">Giỏ hàng hiện đang trống.</p>
           <Link href="/products" className="inline-block px-5 py-2.5 bg-black text-white text-xs font-medium uppercase tracking-wide">
             Tiếp tục mua sắm
@@ -184,74 +188,89 @@ export default function CartPage() {
             <div className="divide-y divide-neutral-200 border-b border-neutral-200">
               {cart.items.map((item) => {
                 const checked = selectedIds.includes(item.id);
+                const atMin = item.quantity <= 1;
+                const atMax = item.quantity >= item.availableStock;
                 return (
-                  <div key={item.id} className="py-4 flex gap-3 sm:gap-4 items-center">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleItem(item.id)}
-                      aria-label={`Chọn ${item.productName}`}
-                      className="accent-black shrink-0 cursor-pointer"
-                    />
-                    <div className="w-20 h-20 bg-[#FAFAFA] border border-neutral-100 flex items-center justify-center p-2 shrink-0">
-                      <img
-                        src={item.productImage || ""}
-                        alt={item.productName}
-                        className="max-h-full max-w-full object-contain"
+                  <div key={item.id} className="py-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+                    {/* Top/Left: Checkbox + Thumbnail + Product Info */}
+                    <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleItem(item.id)}
+                        aria-label={`Chọn ${item.productName}`}
+                        className="accent-black shrink-0 mt-1 sm:mt-0 cursor-pointer"
                       />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                        {item.preorder && (
-                          <span className="px-1.5 py-0.5 bg-black text-white text-[10px] font-medium">Sắp về</span>
-                        )}
-                        {item.flashSaleActive && (
-                          <span className="px-1.5 py-0.5 border border-black text-black text-[10px] font-medium">
-                            Khuyến mãi
-                          </span>
-                        )}
+                      <div className="w-20 h-20 bg-[#FAFAFA] border border-neutral-100 flex items-center justify-center p-2 shrink-0">
+                        <img
+                          src={item.productImage || ""}
+                          alt={item.productName}
+                          className="max-h-full max-w-full object-contain"
+                        />
                       </div>
-                      <Link href={`/products/${item.productSlug}`} className="text-sm font-medium text-black hover:text-[#5C5C5C] line-clamp-1">
-                        {item.productName}
-                      </Link>
-                      <div className="text-xs text-neutral-500 mt-0.5">{item.variantSummary} · {item.sku}</div>
-                      <div className="mt-1 flex items-baseline gap-2">
-                        <span className="text-sm font-bold text-black">{formatVnd(item.effectivePrice)}</span>
-                        {item.flashSaleActive && (
-                          <span className="text-xs text-neutral-400 line-through">{formatVnd(item.regularPrice)}</span>
-                        )}
-                      </div>
-                      {item.stockWarning && (
-                        <div className="text-[11px] text-red-700 mt-1">
-                          Kho hiện chỉ còn {item.availableStock} sản phẩm.
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                          {item.preorder && (
+                            <span className="px-1.5 py-0.5 bg-black text-white text-[10px] font-medium">Sắp về</span>
+                          )}
+                          {item.flashSaleActive && (
+                            <span className="px-1.5 py-0.5 border border-black text-black text-[10px] font-medium">
+                              Flash Sale
+                            </span>
+                          )}
                         </div>
-                      )}
+                        <Link href={`/products/${item.productSlug}`} className="text-sm font-medium text-black hover:text-[#5C5C5C] line-clamp-2 sm:line-clamp-1">
+                          {item.productName}
+                        </Link>
+                        <div className="text-xs text-neutral-500 mt-0.5">{item.variantSummary} · Còn {item.availableStock}</div>
+                        <div className="mt-1 flex items-baseline gap-2">
+                          <span className="text-sm font-bold text-black">{formatVnd(item.effectivePrice)}</span>
+                          {item.flashSaleActive && (
+                            <span className="text-xs text-neutral-400 line-through">{formatVnd(item.regularPrice)}</span>
+                          )}
+                        </div>
+                        {item.stockWarning && (
+                          <div className="text-[11px] text-red-700 mt-1">
+                            Kho hiện chỉ còn {item.availableStock} sản phẩm.
+                          </div>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex items-center border border-neutral-300">
-                      <button
-                        onClick={() => updateQty(item.id, item.quantity - 1)}
-                        className="w-8 h-8 hover:bg-neutral-100 text-xs cursor-pointer"
-                      >
-                        -
-                      </button>
-                      <span className="w-8 text-center text-xs font-medium">{item.quantity}</span>
-                      <button
-                        onClick={() => updateQty(item.id, item.quantity + 1)}
-                        className="w-8 h-8 hover:bg-neutral-100 text-xs cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
+                    {/* Bottom/Right: Qty Stepper + Line Total + Delete (stacks neatly on mobile) */}
+                    <div className="flex items-center justify-between sm:justify-end gap-4 pl-7 sm:pl-0 shrink-0">
+                      <div className="flex items-center border border-neutral-300 bg-white">
+                        <button
+                          type="button"
+                          disabled={atMin}
+                          onClick={() => updateQty(item.id, item.quantity - 1, item.availableStock)}
+                          className="w-8 h-8 hover:bg-neutral-100 text-xs cursor-pointer disabled:text-neutral-300 disabled:hover:bg-white disabled:cursor-not-allowed"
+                          aria-label="Giảm số lượng"
+                        >
+                          -
+                        </button>
+                        <span className="w-8 text-center text-xs font-medium text-black">{item.quantity}</span>
+                        <button
+                          type="button"
+                          disabled={atMax}
+                          onClick={() => updateQty(item.id, item.quantity + 1, item.availableStock)}
+                          className="w-8 h-8 hover:bg-neutral-100 text-xs cursor-pointer disabled:text-neutral-300 disabled:hover:bg-white disabled:cursor-not-allowed"
+                          aria-label="Tăng số lượng"
+                        >
+                          +
+                        </button>
+                      </div>
 
-                    <div className="text-right min-w-[92px]">
-                      <div className="text-sm font-bold text-black">{formatVnd(item.lineTotal)}</div>
-                      <button
-                        onClick={() => removeItem(item.id)}
-                        className="text-xs text-neutral-400 hover:text-black mt-1 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Xóa
-                      </button>
+                      <div className="text-right min-w-[92px]">
+                        <div className="text-sm font-bold text-black">{formatVnd(item.lineTotal)}</div>
+                        <button
+                          type="button"
+                          onClick={() => removeItem(item.id)}
+                          className="text-xs text-neutral-400 hover:text-black mt-1 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Xóa
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -272,10 +291,13 @@ export default function CartPage() {
               type="button"
               disabled={selectedItems.length === 0}
               onClick={proceedToCheckout}
-              className="w-full py-3 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide flex items-center justify-center gap-2 disabled:bg-neutral-300 cursor-pointer"
+              className="w-full py-3 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide flex items-center justify-center gap-2 disabled:bg-neutral-300 cursor-pointer disabled:cursor-not-allowed"
             >
               {allSelected ? "Thanh toán" : `Thanh toán (${selectedItems.length} món)`} <ArrowRight className="w-4 h-4" />
             </button>
+            <Link href="/products" className="block text-center text-xs text-neutral-600 hover:text-black underline underline-offset-4">
+              Tiếp tục mua sắm
+            </Link>
           </div>
         </div>
       )}

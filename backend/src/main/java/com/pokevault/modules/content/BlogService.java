@@ -92,10 +92,15 @@ public class BlogService {
 
     @Transactional(readOnly = true)
     public List<PostSummaryDto> listPublishedPosts(String categorySlug, String tag, String q) {
+        String kw = q != null ? q.trim().toLowerCase() : "";
         return postRepository.findByStatusOrderByPublishedAtDesc("PUBLISHED").stream()
                 .filter(p -> categorySlug == null || categorySlug.isBlank() || (p.getCategory() != null && p.getCategory().getSlug().equalsIgnoreCase(categorySlug)))
                 .filter(p -> tag == null || tag.isBlank() || (p.getTagsCsv() != null && p.getTagsCsv().toLowerCase().contains(tag.toLowerCase())))
-                .filter(p -> q == null || q.isBlank() || p.getTitle().toLowerCase().contains(q.toLowerCase()) || (p.getExcerpt() != null && p.getExcerpt().toLowerCase().contains(q.toLowerCase())))
+                .filter(p -> kw.isEmpty()
+                        || p.getTitle().toLowerCase().contains(kw)
+                        || (p.getExcerpt() != null && p.getExcerpt().toLowerCase().contains(kw))
+                        || (p.getTagsCsv() != null && p.getTagsCsv().toLowerCase().contains(kw))
+                        || (p.getContent() != null && p.getContent().toLowerCase().contains(kw)))
                 .map(this::toSummary)
                 .toList();
     }

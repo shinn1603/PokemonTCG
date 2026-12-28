@@ -8,6 +8,8 @@ import com.pokevault.modules.auth.UserRepository;
 import com.pokevault.modules.inventory.InventoryLogRepository;
 import com.pokevault.modules.inventory.InventoryService;
 import com.pokevault.modules.order.OrderItemRepository;
+import com.pokevault.modules.promotion.FlashSaleItem;
+import com.pokevault.modules.promotion.FlashSaleItemRepository;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.text.Normalizer;
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
@@ -33,6 +36,7 @@ public class CatalogService {
     private final InventoryService inventoryService;
     private final InventoryLogRepository inventoryLogRepository;
     private final OrderItemRepository orderItemRepository;
+    private final FlashSaleItemRepository flashSaleItemRepository;
 
     public CatalogService(ProductRepository productRepository,
                           ProductVariantRepository variantRepository,
@@ -41,7 +45,8 @@ public class CatalogService {
                           UserRepository userRepository,
                           InventoryService inventoryService,
                           InventoryLogRepository inventoryLogRepository,
-                          OrderItemRepository orderItemRepository) {
+                          OrderItemRepository orderItemRepository,
+                          FlashSaleItemRepository flashSaleItemRepository) {
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
         this.setRepository = setRepository;
@@ -50,6 +55,7 @@ public class CatalogService {
         this.inventoryService = inventoryService;
         this.inventoryLogRepository = inventoryLogRepository;
         this.orderItemRepository = orderItemRepository;
+        this.flashSaleItemRepository = flashSaleItemRepository;
     }
 
     @Transactional(readOnly = true)
@@ -555,11 +561,24 @@ public class CatalogService {
     }
 
     public CatalogDtos.ProductSummaryResponse toSummary(Product p) {
+        LocalDateTime now = LocalDateTime.now();
         List<ProductVariant> activeVariants = p.getVariants().stream()
                 .filter(v -> Boolean.TRUE.equals(v.getActive()))
                 .toList();
-        BigDecimal minP = activeVariants.stream().map(ProductVariant::getPrice).min(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
-        BigDecimal maxP = activeVariants.stream().map(ProductVariant::getPrice).max(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
+        List<CatalogDtos.VariantResponse> variantDtos = activeVariants.stream()
+                .map(v -> {
+                    FlashSaleItem fs = flashSaleItemRepository.findActiveByVariantId(v.getId(), now).orElse(null);
+                    return CatalogDtos.VariantResponse.from(v, fs);
+                })
+                .toList();
+        BigDecimal minP = activeVariants.stream()
+                .map(ProductVariant::getPrice)
+                .min(Comparator.naturalOrder())
+                .orElse(BigDecimal.ZERO);
+        BigDecimal maxP = activeVariants.stream()
+                .map(ProductVariant::getPrice)
+                .max(Comparator.naturalOrder())
+                .orElse(BigDecimal.ZERO);
         int totalStock = activeVariants.stream().mapToInt(ProductVariant::getAvailableStock).sum();
 
         return new CatalogDtos.ProductSummaryResponse(
@@ -569,11 +588,12 @@ public class CatalogService {
                 p.getSoldCount(), p.getRatingAvg(), p.getReviewCount(),
                 minP, maxP, totalStock,
                 CatalogDtos.CardMetadataResponse.from(p.getCardMetadata()),
-                activeVariants.stream().map(CatalogDtos.VariantResponse::from).toList()
+                variantDtos
         );
     }
 
     public CatalogDtos.ProductDetailResponse toDetail(Product p) {
+        LocalDateTime now = LocalDateTime.now();
         List<ProductVariant> activeVariants = p.getVariants().stream()
                 .filter(v -> Boolean.TRUE.equals(v.getActive()))
                 .toList();
@@ -584,6 +604,13 @@ public class CatalogService {
         BigDecimal maxP = activeVariants.stream().map(ProductVariant::getPrice).max(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
         int totalStock = activeVariants.stream().mapToInt(ProductVariant::getAvailableStock).sum();
 
+        List<CatalogDtos.VariantResponse> variantDtos = p.getVariants().stream()
+                .map(v -> {
+                    FlashSaleItem fs = flashSaleItemRepository.findActiveByVariantId(v.getId(), now).orElse(null);
+                    return CatalogDtos.VariantResponse.from(v, fs);
+                })
+                .toList();
+
         return new CatalogDtos.ProductDetailResponse(
                 p.getId(), p.getSlug(), p.getName(), p.getProductType(),
                 CatalogDtos.SetResponse.from(p.getTcgSet()),
@@ -592,7 +619,7 @@ public class CatalogService {
                 p.getPackCount(), p.getSoldCount(), p.getRatingAvg(), p.getReviewCount(),
                 minP, maxP, totalStock,
                 CatalogDtos.CardMetadataResponse.from(p.getCardMetadata()),
-                p.getVariants().stream().map(CatalogDtos.VariantResponse::from).toList(),
+                variantDtos,
                 p.getImages().stream().map(CatalogDtos.ProductImageResponse::from).toList()
         );
     }

@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import Link from "next/link";
+import { ExternalLink, Plus, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { BLOG_STATUS_LABEL, formatDateTime } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 import SlidingTabs from "@/components/SlidingTabs";
 
@@ -67,11 +68,19 @@ export default function BlogTab() {
     apiFetch<BlogCategory[]>("/api/v1/blog/categories").then((r) => setCategories(r.data || [])).catch(() => {});
   }, [loadPosts, loadComments]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPostModalOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const openCreate = () => {
     setEditingPostId(null);
     setPostForm({
       title: "", slug: "", excerpt: "", content: "",
-      featuredImageUrl: "https://images.pokemontcg.io/sv3pt5/199_hires.png",
+      featuredImageUrl: "",
       categoryId: categories[0]?.id ? String(categories[0].id) : "", tagsCsv: "", status: "PUBLISHED"
     });
     setPostModalOpen(true);
@@ -161,7 +170,7 @@ export default function BlogTab() {
       {subTab === "posts" && (
         <div className="space-y-4 animate-tab-panel">
           <div className="flex justify-end">
-            <button onClick={openCreate} className="px-4 py-2 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer">
+            <button type="button" onClick={openCreate} className="px-4 py-2 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer">
               <Plus className="w-3.5 h-3.5" /> Đăng bài mới
             </button>
           </div>
@@ -169,17 +178,22 @@ export default function BlogTab() {
             {posts.map((p) => (
               <div key={p.id} className="p-4 flex flex-wrap justify-between items-center gap-3 text-xs">
                 <div className="max-w-2xl">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-sm text-black">{p.title}</span>
                     <span className={`px-2 py-0.5 border text-[10px] font-medium ${p.status === "PUBLISHED" ? "border-black text-black" : "border-neutral-300 text-neutral-500 bg-neutral-100"}`}>
-                      {p.status}
+                      {BLOG_STATUS_LABEL[p.status] || p.status}
                     </span>
                   </div>
                   <div className="text-neutral-500 mt-0.5">{p.category?.name || "—"} · {p.authorName} · {p.viewCount} lượt xem</div>
                 </div>
                 <div className="flex gap-1.5">
-                  <button onClick={() => openEdit(p)} className="px-2.5 py-1 border border-neutral-300 hover:border-black cursor-pointer">Sửa</button>
-                  <button onClick={() => deletePost(p)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">Xóa</button>
+                  {p.status === "PUBLISHED" && (
+                    <Link href={`/blog/${p.slug}`} target="_blank" className="px-2.5 py-1 border border-neutral-300 hover:border-black inline-flex items-center gap-1 text-black">
+                      Xem bài <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  )}
+                  <button type="button" onClick={() => openEdit(p)} className="px-2.5 py-1 border border-neutral-300 hover:border-black cursor-pointer">Sửa</button>
+                  <button type="button" onClick={() => deletePost(p)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">Xóa</button>
                 </div>
               </div>
             ))}
@@ -199,7 +213,7 @@ export default function BlogTab() {
                     <span className="font-semibold text-black">{c.userName}</span>
                     <span className="text-neutral-500">trên &ldquo;{c.postTitle}&rdquo;</span>
                     <span className={`px-2 py-0.5 border text-[10px] font-medium ${c.status === "PENDING" ? "border-black bg-black text-white" : c.status === "APPROVED" ? "border-neutral-400 text-black" : "border-neutral-200 text-neutral-400 bg-neutral-100"}`}>
-                      {c.status}
+                      {BLOG_STATUS_LABEL[c.status] || c.status}
                     </span>
                   </div>
                   <p className="text-neutral-800">{c.content}</p>
@@ -207,12 +221,12 @@ export default function BlogTab() {
                 </div>
                 <div className="flex gap-1.5">
                   {c.status !== "APPROVED" && (
-                    <button onClick={() => moderateComment(c.id, "APPROVED")} className="px-2.5 py-1 bg-black text-white cursor-pointer">Duyệt</button>
+                    <button type="button" onClick={() => moderateComment(c.id, "APPROVED")} className="px-2.5 py-1 bg-black text-white cursor-pointer">Duyệt</button>
                   )}
                   {c.status !== "HIDDEN" && (
-                    <button onClick={() => moderateComment(c.id, "HIDDEN")} className="px-2.5 py-1 border border-neutral-300 hover:border-black cursor-pointer">Ẩn</button>
+                    <button type="button" onClick={() => moderateComment(c.id, "HIDDEN")} className="px-2.5 py-1 border border-neutral-300 hover:border-black cursor-pointer">Ẩn</button>
                   )}
-                  <button onClick={() => deleteComment(c.id)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">Xóa</button>
+                  <button type="button" onClick={() => deleteComment(c.id)} className="px-2.5 py-1 border border-red-200 text-red-700 hover:border-red-600 cursor-pointer">Xóa</button>
                 </div>
               </div>
             ))
@@ -223,7 +237,10 @@ export default function BlogTab() {
       {postModalOpen && (
         <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form onSubmit={savePost} className="animate-modal-in bg-white border border-neutral-200 max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-3 text-xs">
-            <h3 className="font-semibold text-base text-black">{editingPostId ? "Sửa bài viết" : "Đăng bài viết mới"}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-base text-black">{editingPostId ? "Sửa bài viết" : "Đăng bài viết mới"}</h3>
+              <button type="button" onClick={() => setPostModalOpen(false)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
+            </div>
             <input required placeholder="Tiêu đề *" value={postForm.title} onChange={(e) => setPostForm({ ...postForm, title: e.target.value })} className="w-full px-3 py-2 border border-neutral-300" />
             <div className="grid grid-cols-2 gap-2">
               <select value={postForm.categoryId} onChange={(e) => setPostForm({ ...postForm, categoryId: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white">
@@ -231,8 +248,8 @@ export default function BlogTab() {
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
               <select value={postForm.status} onChange={(e) => setPostForm({ ...postForm, status: e.target.value })} className="px-3 py-2 border border-neutral-300 bg-white">
-                <option value="PUBLISHED">Xuất bản (PUBLISHED)</option>
-                <option value="DRAFT">Bản nháp (DRAFT)</option>
+                <option value="PUBLISHED">Đã xuất bản</option>
+                <option value="DRAFT">Bản nháp</option>
               </select>
             </div>
             <input placeholder="URL ảnh đại diện" value={postForm.featuredImageUrl} onChange={(e) => setPostForm({ ...postForm, featuredImageUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300" />

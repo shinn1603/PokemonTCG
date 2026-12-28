@@ -85,6 +85,13 @@ public class PromotionController {
         return ApiResponse.ok("Tạo đợt Flash Sale thành công", promotionService.createFlashSale(req));
     }
 
+    @PutMapping("/api/v1/admin/flash-sales/{id}")
+    public ApiResponse<PromotionService.FlashSaleResponse> adminUpdateFlashSale(
+            @PathVariable Long id,
+            @Valid @RequestBody PromotionService.UpdateFlashSaleRequest req) {
+        return ApiResponse.ok("Cập nhật đợt Flash Sale thành công", promotionService.updateFlashSale(id, req));
+    }
+
     @PatchMapping("/api/v1/admin/flash-sales/{id}/toggle")
     public ApiResponse<PromotionService.FlashSaleResponse> adminToggleFlashSale(@PathVariable Long id) {
         return ApiResponse.ok("Đã cập nhật trạng thái Flash Sale", promotionService.toggleFlashSaleActive(id));

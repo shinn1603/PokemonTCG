@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { MessageSquare, Send, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { ProductSummary } from "@/lib/types";
-import { formatVnd } from "@/lib/format";
+import { formatDateTime, formatVnd } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 import SlidingTabs, { TabOption } from "@/components/SlidingTabs";
 
@@ -29,6 +29,13 @@ const SUPPORT_TABS: TabOption<"ai" | "live">[] = [
   { id: "live", label: "Chat nhân viên" }
 ];
 
+const QUICK_PROMPTS = [
+  "Chính sách giao hàng & COD",
+  "Phân biệt thẻ thật giả",
+  "Tình trạng NM / LP là gì?",
+  "Tìm thẻ dưới 500k"
+];
+
 export default function SupportWidget() {
   const { user, toast } = useApp();
   const [open, setOpen] = useState(false);
@@ -43,6 +50,30 @@ export default function SupportWidget() {
   const [roomId, setRoomId] = useState<number | null>(null);
   const [liveMessages, setLiveMessages] = useState<LiveMsg[]>([]);
   const [liveInput, setLiveInput] = useState("");
+
+  const aiEndRef = useRef<HTMLDivElement>(null);
+  const liveEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  useEffect(() => {
+    if (open && tab === "ai") {
+      aiEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [aiMessages, aiLoading, open, tab]);
+
+  useEffect(() => {
+    if (open && tab === "live") {
+      liveEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [liveMessages, open, tab]);
 
   useEffect(() => {
     if (!open || tab !== "live" || !user) return;
@@ -64,17 +95,16 @@ export default function SupportWidget() {
     };
   }, [open, tab, user]);
 
-  const sendAi = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!aiInput.trim() || aiLoading) return;
-    const text = aiInput.trim();
-    setAiMessages((prev) => [...prev, { role: "user", text }]);
+  const askBot = async (text: string) => {
+    if (!text.trim() || aiLoading) return;
+    const cleaned = text.trim();
+    setAiMessages((prev) => [...prev, { role: "user", text: cleaned }]);
     setAiInput("");
     setAiLoading(true);
     try {
       const res = await apiFetch<{ reply: string; suggestedProducts: ProductSummary[]; escalateToHuman: boolean }>(
         "/api/v1/support/chatbot",
-        { method: "POST", body: JSON.stringify({ message: text }) }
+        { method: "POST", body: JSON.stringify({ message: cleaned }) }
       );
       setAiMessages((prev) => [
         ...prev,
@@ -85,6 +115,11 @@ export default function SupportWidget() {
     } finally {
       setAiLoading(false);
     }
+  };
+
+  const sendAi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await askBot(aiInput);
   };
 
   const sendLive = async (e: React.FormEvent) => {
@@ -102,8 +137,13 @@ export default function SupportWidget() {
     }
   };
 
+  const currentLoginUrl =
+    typeof window !== "undefined"
+      ? `/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`
+      : "/login";
+
   return (
-    <div className="fixed bottom-5 right-5 z-50">
+    <div className="fixed bottom-4 right-4 z-50">
       {!open ? (
         <button
           onClick={() => setOpen(true)}
@@ -114,7 +154,7 @@ export default function SupportWidget() {
           <MessageSquare className="w-5 h-5" />
         </button>
       ) : (
-        <div className="animate-modal-in w-[340px] max-w-[92vw] h-[460px] bg-white border border-neutral-200 shadow-2xl flex flex-col">
+        <div className="animate-modal-in w-[360px] max-w-[calc(100vw-2rem)] h-[480px] max-h-[82vh] bg-white border border-neutral-200 shadow-2xl flex flex-col">
           <div className="bg-black text-white px-4 py-3 flex items-center justify-between text-xs font-semibold">
             <span>Hỗ trợ trực tuyến</span>
             <button
@@ -167,6 +207,7 @@ export default function SupportWidget() {
                     )}
                     {m.escalate && (
                       <button
+                        type="button"
                         onClick={() => setTab("live")}
                         className="mt-2 text-xs font-medium px-3 py-1.5 bg-black text-white hover:bg-neutral-800 cursor-pointer transition-colors duration-150"
                       >
@@ -175,7 +216,22 @@ export default function SupportWidget() {
                     )}
                   </div>
                 ))}
+                {aiMessages.length <= 1 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {QUICK_PROMPTS.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => askBot(q)}
+                        className="px-2.5 py-1 bg-white border border-neutral-300 hover:border-black text-[11px] text-neutral-800 cursor-pointer transition-colors"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {aiLoading && <div className="text-xs text-neutral-400">Đang tìm...</div>}
+                <div ref={aiEndRef} />
               </div>
               <form onSubmit={sendAi} className="p-2 border-t border-neutral-200 bg-white flex gap-2">
                 <input
@@ -196,24 +252,31 @@ export default function SupportWidget() {
           ) : !user ? (
             <div key="live-guest" className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3 bg-[#FAFAFA] animate-tab-panel">
               <p className="text-xs text-neutral-600">Đăng nhập để chat với nhân viên cửa hàng.</p>
-              <Link href="/login" onClick={() => setOpen(false)} className="px-4 py-2 bg-black hover:bg-neutral-800 text-white text-xs font-medium transition-colors duration-150">
+              <Link href={currentLoginUrl} onClick={() => setOpen(false)} className="px-4 py-2 bg-black hover:bg-neutral-800 text-white text-xs font-medium transition-colors duration-150">
                 Đăng nhập
               </Link>
             </div>
           ) : (
             <div key="live-user" className="flex-1 flex flex-col min-h-0 animate-tab-panel">
               <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#FAFAFA]">
-                {liveMessages.map((m) => {
-                  const mine = m.senderRole === "CUSTOMER";
-                  return (
-                    <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
-                      <span className="text-[10px] text-neutral-400 mb-0.5">{m.senderName}</span>
-                      <div className={`max-w-[85%] px-3 py-2 text-xs ${mine ? "bg-black text-white" : "bg-white border border-neutral-200 text-neutral-800"}`}>
-                        {m.content}
+                {liveMessages.length === 0 ? (
+                  <div className="text-xs text-neutral-400 text-center py-8">Gửi tin nhắn để bắt đầu trao đổi với CSKH.</div>
+                ) : (
+                  liveMessages.map((m) => {
+                    const mine = m.senderRole === "CUSTOMER";
+                    return (
+                      <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+                        <span className="text-[10px] text-neutral-400 mb-0.5">
+                          {m.senderName} · {formatDateTime(m.createdAt)}
+                        </span>
+                        <div className={`max-w-[85%] px-3 py-2 text-xs ${mine ? "bg-black text-white" : "bg-white border border-neutral-200 text-neutral-800"}`}>
+                          {m.content}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
+                <div ref={liveEndRef} />
               </div>
               <form onSubmit={sendLive} className="p-2 border-t border-neutral-200 bg-white flex gap-2">
                 <input

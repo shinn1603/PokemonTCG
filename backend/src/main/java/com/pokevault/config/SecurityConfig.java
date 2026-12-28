@@ -1,5 +1,6 @@
 package com.pokevault.config;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -42,12 +43,20 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .headers(h -> h.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex.authenticationEntryPoint((req, res, authEx) -> {
+                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    res.setContentType("application/json;charset=UTF-8");
+                    res.getWriter().write("{\"success\":false,\"message\":\"Vui lòng đăng nhập để tiếp tục\"}");
+                }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/oauth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/catalog/**", "/api/v1/vouchers/public", "/api/v1/flash-sales/**", "/api/v1/blog/**", "/api/v1/reviews/product/**").permitAll()
                         .requestMatchers("/api/v1/payments/webhook/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/support/chatbot").permitAll()
                         .requestMatchers("/ws/**", "/ws-native/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/h2-console/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/catalog/products").hasAnyRole("ADMIN", "STAFF_WAREHOUSE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/catalog/variants/**").hasAnyRole("ADMIN", "STAFF_WAREHOUSE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/orders").hasAnyRole("ADMIN", "STAFF_WAREHOUSE", "STAFF_CSKH")
                         .requestMatchers("/api/v1/admin/analytics/**", "/api/v1/admin/users/**", "/api/v1/admin/catalog/**", "/api/v1/admin/vouchers/**", "/api/v1/admin/flash-sales/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/orders/**", "/api/v1/admin/inventory/**").hasAnyRole("ADMIN", "STAFF_WAREHOUSE")
                         .requestMatchers("/api/v1/admin/returns/**", "/api/v1/admin/reviews/**", "/api/v1/admin/support/**", "/api/v1/admin/blog/**").hasAnyRole("ADMIN", "STAFF_CSKH")

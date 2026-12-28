@@ -87,7 +87,11 @@ public class AdminCatalogController {
             @Valid @RequestBody CatalogDtos.UpdateVariantStockPriceRequest req,
             @AuthenticationPrincipal CustomUserDetails staff) {
         String actor = staff != null ? staff.getEmail() : "ADMIN";
-        return ApiResponse.ok("Cập nhật biến thể thành công", catalogService.updateVariant(variantId, req, actor));
+        CatalogDtos.UpdateVariantStockPriceRequest effectiveReq = req;
+        if (staff != null && staff.getRole() != com.pokevault.modules.auth.RoleName.ADMIN) {
+            effectiveReq = new CatalogDtos.UpdateVariantStockPriceRequest(null, null, req.availableStock(), null, req.note());
+        }
+        return ApiResponse.ok("Cập nhật biến thể thành công", catalogService.updateVariant(variantId, effectiveReq, actor));
     }
 
     @DeleteMapping("/variants/{variantId}")

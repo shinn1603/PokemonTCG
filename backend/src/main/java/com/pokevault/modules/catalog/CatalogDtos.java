@@ -1,5 +1,6 @@
 package com.pokevault.modules.catalog;
 
+import com.pokevault.modules.promotion.FlashSaleItem;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -7,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public final class CatalogDtos {
@@ -64,9 +66,17 @@ public final class CatalogDtos {
             Integer availableStock,
             Integer reservedStock,
             Boolean active,
-            String summaryLabel
+            String summaryLabel,
+            BigDecimal flashSalePrice,
+            LocalDateTime flashSaleEndTime,
+            Integer flashSaleRemainingQuota,
+            Integer flashSaleMaxPerUser
     ) {
         public static VariantResponse from(ProductVariant v) {
+            return from(v, null);
+        }
+
+        public static VariantResponse from(ProductVariant v, FlashSaleItem activeFs) {
             String verifyUrl = null;
             if (v.getCertNumber() != null && !v.getCertNumber().isBlank() && v.getGradingCompany() != null) {
                 verifyUrl = switch (v.getGradingCompany().toUpperCase()) {
@@ -80,7 +90,11 @@ public final class CatalogDtos {
                     v.getId(), v.getSku(), v.getLanguage(), v.getFinish(), v.getCardCondition(),
                     v.getGradingCompany(), v.getGradeScore(), v.getCertNumber(), verifyUrl,
                     v.getPrice(), v.getOriginalPrice(), v.getAvailableStock(), v.getReservedStock(),
-                    v.getActive(), v.buildSummaryLabel()
+                    v.getActive(), v.buildSummaryLabel(),
+                    activeFs != null ? activeFs.getSalePrice() : null,
+                    activeFs != null && activeFs.getFlashSale() != null ? activeFs.getFlashSale().getEndTime() : null,
+                    activeFs != null ? activeFs.getRemainingQuota() : null,
+                    activeFs != null ? activeFs.getMaxPerUser() : null
             );
         }
     }
