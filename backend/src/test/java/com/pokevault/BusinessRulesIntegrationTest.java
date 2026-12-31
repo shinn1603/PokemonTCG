@@ -29,6 +29,8 @@ import com.pokevault.modules.order.OrderStatus;
 import com.pokevault.modules.promotion.PromotionService;
 import com.pokevault.modules.promotion.Voucher;
 import com.pokevault.modules.promotion.VoucherRepository;
+import com.pokevault.modules.storefront.StorefrontConfigService;
+import com.pokevault.modules.support.SupportService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -61,6 +63,8 @@ class BusinessRulesIntegrationTest {
     @Autowired private CartService cartService;
     @Autowired private OtpService otpService;
     @Autowired private EmailLogRepository emailLogRepository;
+    @Autowired private StorefrontConfigService storefrontConfigService;
+    @Autowired private SupportService supportService;
 
     @Test
     void testOversellProtectionOnRarePsa10Slab() {
@@ -498,6 +502,43 @@ class BusinessRulesIntegrationTest {
         assertTrue(logs.stream().anyMatch(l -> "WELCOME".equals(l.getMailType())));
         assertTrue(logs.stream().anyMatch(l -> "PASSWORD_RESET".equals(l.getMailType())));
         assertTrue(logs.stream().anyMatch(l -> "ORDER_CREATED".equals(l.getMailType())));
+    }
+
+    @Test
+    void testDatabaseDrivenStoreSettingsShippingZonesPoliciesAndFaqs() {
+        User u = registerFreshCustomer("cmsdb");
+        StorefrontConfigService.PublicStorefrontConfig cfg = storefrontConfigService.getPublicConfig();
+        assertFalse(cfg.heroProducts().isEmpty(), "Hero products must come from DB products");
+        assertTrue(cfg.shippingZones().size() >= 20, "Shipping zones must load from DB");
+        assertTrue(cfg.policies().size() >= 4, "Store policies must load from DB");
+
+        // Dynamically update COD limit & weekly checkin rewards in DB and verify immediate effect
+        try {
+            storefrontConfigService.updateSettingsBatch(Map.of(
+                    "cod_max_amount", "500000",
+                    "weekly_checkin_rewards", "150,150,250,250,350,350,1500"
+            ));
+
+            ProductVariant sleeves = variantRepository.findBySku("ACC-DS-MATTE-CLR").orElseThrow();
+            OrderDtos.CheckoutPreviewResponse quote = orderService.previewCheckout(u.getId(),
+                    new OrderDtos.CheckoutPreviewRequest(
+                            List.of(new OrderDtos.DirectItemInput(sleeves.getId(), 3)),
+                            "TP. Hồ Chí Minh", "STANDARD", null, null, 0L
+                    ));
+            assertFalse(quote.codAllowed(), "Updated DB cod_max_amount=500000 must immediately block COD for subtotal > 500k");
+
+            LoyaltyService.LoyaltyDashboardResponse dash = loyaltyService.getDashboard(u.getId());
+            assertEquals(150L, dash.weeklySchedule().get(0).reward());
+            assertEquals(1500L, dash.weeklySchedule().get(6).reward());
+
+            SupportService.ChatbotResponse bot = supportService.askAiAssistant("Chính sách giao hàng & COD");
+            assertTrue(bot.reply().contains("500.000"), "Chatbot FAQ answer must interpolate live DB cod_max_amount");
+        } finally {
+            storefrontConfigService.updateSettingsBatch(Map.of(
+                    "cod_max_amount", "3000000",
+                    "weekly_checkin_rewards", "100,100,200,200,300,300,1000"
+            ));
+        }
     }
 
     private User registerFreshCustomer(String prefix) {

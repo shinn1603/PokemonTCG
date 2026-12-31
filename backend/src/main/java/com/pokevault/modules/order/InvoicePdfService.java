@@ -4,6 +4,7 @@ import com.lowagie.text.*;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
+import com.pokevault.modules.storefront.StorefrontConfigService;
 import org.springframework.stereotype.Service;
 
 import java.awt.Color;
@@ -14,6 +15,12 @@ import java.util.Locale;
 
 @Service
 public class InvoicePdfService {
+
+    private final StorefrontConfigService storefrontConfigService;
+
+    public InvoicePdfService(StorefrontConfigService storefrontConfigService) {
+        this.storefrontConfigService = storefrontConfigService;
+    }
 
     public byte[] generateInvoicePdf(Order order) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -26,9 +33,11 @@ public class InvoicePdfService {
             Font bodyFont = FontFactory.getFont(FontFactory.HELVETICA, 10, new Color(30, 41, 59));
             Font boldFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, new Color(15, 23, 42));
 
-            Paragraph header = new Paragraph("POKEVAULT TCG STORE - INVOICE", titleFont);
+            String storeName = asciiSafe(storefrontConfigService.getStoreName()).toUpperCase();
+            Paragraph header = new Paragraph(storeName + " - INVOICE", titleFont);
             header.setSpacingAfter(4);
             doc.add(header);
+            doc.add(new Paragraph(asciiSafe(storefrontConfigService.getStoreAddress()) + " | Hotline: " + storefrontConfigService.getHotline(), bodyFont));
 
             doc.add(new Paragraph("Order Code: " + order.getOrderCode(), subFont));
             doc.add(new Paragraph("Date: " + order.getCreatedAt().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")), bodyFont));
@@ -73,7 +82,7 @@ public class InvoicePdfService {
 
             doc.add(Chunk.NEWLINE);
             doc.add(new Paragraph("TCG Packaging Guarantee: Sleeve + Toploader + Rigid Cardboard + Bubble Wrap.", bodyFont));
-            doc.add(new Paragraph("Thank you for collecting with PokeVault!", bodyFont));
+            doc.add(new Paragraph("Thank you for collecting with " + asciiSafe(storefrontConfigService.getStoreName()) + "!", bodyFont));
             doc.close();
             return out.toByteArray();
         } catch (Exception e) {

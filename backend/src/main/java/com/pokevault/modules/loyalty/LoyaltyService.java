@@ -4,6 +4,7 @@ import com.pokevault.common.BusinessException;
 import com.pokevault.common.ResourceNotFoundException;
 import com.pokevault.modules.auth.User;
 import com.pokevault.modules.auth.UserRepository;
+import com.pokevault.modules.storefront.StorefrontConfigService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,18 +15,19 @@ import java.util.List;
 @Service
 public class LoyaltyService {
 
-    private static final long[] WEEKLY_REWARDS = {100L, 100L, 200L, 200L, 300L, 300L, 1000L};
-
     private final UserRepository userRepository;
     private final PointTransactionRepository txRepository;
     private final DailyCheckinRepository checkinRepository;
+    private final StorefrontConfigService storefrontConfigService;
 
     public LoyaltyService(UserRepository userRepository,
                           PointTransactionRepository txRepository,
-                          DailyCheckinRepository checkinRepository) {
+                          DailyCheckinRepository checkinRepository,
+                          StorefrontConfigService storefrontConfigService) {
         this.userRepository = userRepository;
         this.txRepository = txRepository;
         this.checkinRepository = checkinRepository;
+        this.storefrontConfigService = storefrontConfigService;
     }
 
     public record PointTxResponse(
@@ -65,10 +67,11 @@ public class LoyaltyService {
         boolean checkedToday = checkinRepository.existsByUserIdAndCheckinDate(userId, today);
         int streak = computeCurrentStreak(userId, today);
 
+        long[] weeklyRewards = storefrontConfigService.getWeeklyCheckinRewards();
         List<CheckinDayItem> schedule = new java.util.ArrayList<>();
-        for (int i = 0; i < WEEKLY_REWARDS.length; i++) {
+        for (int i = 0; i < weeklyRewards.length; i++) {
             int dayNum = i + 1;
-            schedule.add(new CheckinDayItem(dayNum, WEEKLY_REWARDS[i], dayNum <= streak));
+            schedule.add(new CheckinDayItem(dayNum, weeklyRewards[i], dayNum <= streak));
         }
 
         List<PointTxResponse> txs = txRepository.findTop50ByUserIdOrderByCreatedAtDesc(userId)
@@ -99,8 +102,9 @@ public class LoyaltyService {
                 .filter(c -> c.getCheckinDate().equals(today.minusDays(1)))
                 .map(DailyCheckin::getStreakDay)
                 .orElse(0);
-        int newStreak = (prevStreak % 7) + 1;
-        long reward = WEEKLY_REWARDS[newStreak - 1];
+        long[] weeklyRewards = storefrontConfigService.getWeeklyCheckinRewards();
+        int newStreak = (prevStreak % weeklyRewards.length) + 1;
+        long reward = weeklyRewards[newStreak - 1];
 
         DailyCheckin checkin = new DailyCheckin();
         checkin.setUser(user);

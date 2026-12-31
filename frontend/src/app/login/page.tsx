@@ -52,8 +52,8 @@ function LoginContent() {
 
   // Google Demo modal (only shown when real GOOGLE_CLIENT_ID is not configured yet)
   const [googleDemoOpen, setGoogleDemoOpen] = useState(false);
-  const [googleDemoEmail, setGoogleDemoEmail] = useState("google.member@gmail.com");
-  const [googleDemoName, setGoogleDemoName] = useState("Minh Anh");
+  const [googleDemoEmail, setGoogleDemoEmail] = useState("");
+  const [googleDemoName, setGoogleDemoName] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -602,6 +602,7 @@ function LoginContent() {
               <input
                 type="email"
                 required
+                placeholder="yourname@gmail.com"
                 value={googleDemoEmail}
                 onChange={(e) => setGoogleDemoEmail(e.target.value)}
                 className="mt-1 w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black"
@@ -611,6 +612,7 @@ function LoginContent() {
               <label className="font-medium text-neutral-700">Tên hiển thị *</label>
               <input
                 required
+                placeholder="Nguyễn Văn A"
                 value={googleDemoName}
                 onChange={(e) => setGoogleDemoName(e.target.value)}
                 className="mt-1 w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black"

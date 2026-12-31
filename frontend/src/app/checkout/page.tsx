@@ -5,7 +5,7 @@ import Link from "next/link";
 import { QrCode, CheckCircle2, XCircle, AlertCircle, X, ShieldCheck, Mail } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { Address, CheckoutPreview, OrderRecord, OtpSendResult, Voucher } from "@/lib/types";
-import { formatDateTime, formatNumber, formatVnd, ORDER_STATUS_META, VIETNAM_PROVINCES } from "@/lib/format";
+import { formatDateTime, formatNumber, formatVnd, ORDER_STATUS_META } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 
 interface DirectItem {
@@ -16,7 +16,11 @@ interface DirectItem {
 const VN_PHONE_REGEX = /^(03|05|07|08|09)[0-9]{8}$/;
 
 export default function CheckoutPage() {
-  const { user, refreshCart, refreshUser, toast } = useApp();
+  const { user, storeConfig, refreshCart, refreshUser, toast } = useApp();
+  const provinceList = (storeConfig?.shippingZones || []).map((z) => z.provinceName);
+  const defaultProvince = provinceList[0] || "TP. Hồ Chí Minh";
+  const codMaxAmount = storeConfig?.codMaxAmount ?? 3000000;
+  const reservationMinutes = storeConfig?.reservationMinutes ?? 15;
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [preview, setPreview] = useState<CheckoutPreview | null>(null);
@@ -28,7 +32,7 @@ export default function CheckoutPage() {
   const [selectedAddressId, setSelectedAddressId] = useState<number | "NEW">("NEW");
   const [receiverName, setReceiverName] = useState("");
   const [receiverPhone, setReceiverPhone] = useState("");
-  const [province, setProvince] = useState("TP. Hồ Chí Minh");
+  const [province, setProvince] = useState(defaultProvince);
   const [district, setDistrict] = useState("");
   const [ward, setWard] = useState("");
   const [streetAddress, setStreetAddress] = useState("");
@@ -578,7 +582,7 @@ export default function CheckoutPage() {
                     }}
                     className="px-3 py-2.5 border border-neutral-300 bg-white focus:border-black"
                   >
-                    {VIETNAM_PROVINCES.map((p) => (
+                    {(provinceList.length > 0 ? provinceList : [province]).map((p) => (
                       <option key={p} value={p}>{p}</option>
                     ))}
                   </select>
@@ -787,9 +791,9 @@ export default function CheckoutPage() {
             <h2 className="text-sm font-semibold uppercase tracking-wide text-black">4. Phương thức thanh toán</h2>
             <div className="space-y-2 text-xs">
               {[
-                { id: "VIETQR", title: "Chuyển khoản VietQR", desc: "Giữ hàng trong 15 phút để hoàn tất chuyển khoản." },
+                { id: "VIETQR", title: "Chuyển khoản VietQR", desc: `Giữ hàng trong ${reservationMinutes} phút để hoàn tất chuyển khoản.` },
                 { id: "MOMO", title: "Ví MoMo", desc: "Thanh toán qua ứng dụng MoMo." },
-                { id: "COD", title: "Thanh toán khi nhận hàng (COD)", desc: "Áp dụng cho sản phẩm có sẵn với giá trị từ 3.000.000₫ trở xuống." }
+                { id: "COD", title: "Thanh toán khi nhận hàng (COD)", desc: `Áp dụng cho sản phẩm có sẵn với giá trị từ ${formatVnd(codMaxAmount)} trở xuống.` }
               ].map((m) => {
                 const disabled = m.id === "COD" && preview && !preview.codAllowed;
                 return (

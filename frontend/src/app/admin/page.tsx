@@ -16,8 +16,9 @@ import UsersTab from "@/components/admin/UsersTab";
 import BlogTab from "@/components/admin/BlogTab";
 import SupportTab, { ChatRoomItem } from "@/components/admin/SupportTab";
 import EmailsTab from "@/components/admin/EmailsTab";
+import SettingsTab from "@/components/admin/SettingsTab";
 
-type AdminTabId = "dashboard" | "orders" | "catalog" | "promotions" | "aftersales" | "users" | "emails" | "blog" | "support";
+type AdminTabId = "dashboard" | "orders" | "catalog" | "promotions" | "aftersales" | "users" | "emails" | "settings" | "blog" | "support";
 
 export default function AdminPage() {
   const { user } = useApp();
@@ -87,6 +88,7 @@ export default function AdminPage() {
     ...((user.role === "ADMIN" || user.role === "STAFF_CSKH") ? [{ id: "aftersales" as const, label: "Đổi trả & Đánh giá" }] : []),
     ...(user.role === "ADMIN" ? [{ id: "users" as const, label: "Người dùng" }] : []),
     ...(user.role === "ADMIN" ? [{ id: "emails" as const, label: "Nhật ký Email" }] : []),
+    ...(user.role === "ADMIN" ? [{ id: "settings" as const, label: "Cấu hình & Nội dung" }] : []),
     ...((user.role === "ADMIN" || user.role === "STAFF_CSKH") ? [{ id: "blog" as const, label: "Blog & Bình luận" }] : []),
     ...((user.role === "ADMIN" || user.role === "STAFF_CSKH") ? [{ id: "support" as const, label: `Hỗ trợ (${unreadTotal > 0 ? `${unreadTotal} mới` : rooms.length})` }] : [])
   ];
@@ -135,6 +137,7 @@ export default function AdminPage() {
       )}
       {tab === "users" && user.role === "ADMIN" && <UsersTab />}
       {tab === "emails" && user.role === "ADMIN" && <EmailsTab />}
+      {tab === "settings" && user.role === "ADMIN" && <SettingsTab />}
       {tab === "blog" && (user.role === "ADMIN" || user.role === "STAFF_CSKH") && <BlogTab />}
       {tab === "support" && (user.role === "ADMIN" || user.role === "STAFF_CSKH") && (
         <SupportTab rooms={rooms} onReloadRooms={loadData} />

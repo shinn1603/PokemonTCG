@@ -37,8 +37,7 @@ import {
   PAYMENT_STATUS_LABEL,
   REFUND_METHOD_LABEL,
   RETURN_REASON_LABEL,
-  RETURN_STATUS_LABEL,
-  VIETNAM_PROVINCES
+  RETURN_STATUS_LABEL
 } from "@/lib/format";
 import ProductCard from "@/components/ProductCard";
 import SlidingTabs from "@/components/SlidingTabs";
@@ -82,7 +81,12 @@ const CANCEL_PRESETS = [
 
 export default function AccountPage() {
   const router = useRouter();
-  const { user, refreshUser, addToCart, toast } = useApp();
+  const { user, storeConfig, refreshUser, addToCart, toast } = useApp();
+  const provinceList = (storeConfig?.shippingZones || []).map((z) => z.provinceName);
+  const earnPctLabel = Math.round((storeConfig?.pointEarnRate ?? 0.01) * 100);
+  const reservationMins = storeConfig?.reservationMinutes ?? 15;
+  const revBasePts = storeConfig?.reviewBasePoints ?? 300;
+  const revImgPts = storeConfig?.reviewImageBonusPoints ?? 300;
   const [tab, setTab] = useState<AccountTabId>("orders");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [savedVouchers, setSavedVouchers] = useState<Voucher[]>([]);
@@ -129,7 +133,7 @@ export default function AccountPage() {
   const [retForm, setRetForm] = useState({
     reasonCode: "DAMAGED_IN_TRANSIT",
     description: "",
-    evidenceUrl: "https://example.com/unbox-video.mp4",
+    evidenceUrl: "",
     refundMethod: "POKE_POINT",
     bankName: "",
     bankAccountNo: "",
@@ -336,7 +340,7 @@ export default function AccountPage() {
   const completeOrder = async (orderId: number) => {
     try {
       await apiFetch(`/api/v1/orders/${orderId}/complete`, { method: "POST" });
-      toast("Đã xác nhận nhận hàng và cộng 1% điểm tích lũy.");
+      toast(`Đã xác nhận nhận hàng và cộng ${earnPctLabel}% điểm tích lũy.`);
       await loadAll();
       await refreshUser();
     } catch (e: unknown) {
@@ -829,7 +833,7 @@ export default function AccountPage() {
                             onClick={() => completeOrder(o.id)}
                             className="px-3.5 py-1.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Đã nhận hàng (+1% điểm)
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Đã nhận hàng (+{earnPctLabel}% điểm)
                           </button>
                         </>
                       )}
@@ -839,7 +843,7 @@ export default function AccountPage() {
                           onClick={() => completeOrder(o.id)}
                           className="px-3.5 py-1.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Hoàn tất đơn hàng (+1% điểm)
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Hoàn tất đơn hàng (+{earnPctLabel}% điểm)
                         </button>
                       )}
                       {canReorder && (
@@ -1047,7 +1051,7 @@ export default function AccountPage() {
             <input required placeholder="Họ tên người nhận" value={addrForm.receiverName} onChange={(e) => setAddrForm({ ...addrForm, receiverName: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
             <input required placeholder="Số điện thoại (10 số)" value={addrForm.phone} onChange={(e) => setAddrForm({ ...addrForm, phone: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black" />
             <select value={addrForm.province} onChange={(e) => setAddrForm({ ...addrForm, province: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white focus:border-black">
-              {VIETNAM_PROVINCES.map((p) => (
+              {(provinceList.length > 0 ? provinceList : [addrForm.province]).map((p) => (
                 <option key={p} value={p}>{p}</option>
               ))}
             </select>
@@ -1243,7 +1247,7 @@ export default function AccountPage() {
                   <p className="text-neutral-500 mt-0.5 flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" />
                     {formatRemaining(payOrder.paymentExpiresAt) === "Hết hạn"
-                      ? "Đã quá hạn giữ chỗ 15 phút"
+                      ? `Đã quá hạn giữ chỗ ${reservationMins} phút`
                       : `Thời gian giữ hàng còn lại: ${formatRemaining(payOrder.paymentExpiresAt)} (đến ${formatDateTime(payOrder.paymentExpiresAt)})`}
                   </p>
                 )}
@@ -1374,7 +1378,7 @@ export default function AccountPage() {
               <option value="SUSPECTED_FAKE">Nghi ngờ sản phẩm không chính hãng</option>
             </select>
             <textarea required rows={3} placeholder="Mô tả chi tiết vấn đề..." value={retForm.description} onChange={(e) => setRetForm({ ...retForm, description: e.target.value })} className="w-full p-3 border border-neutral-300 bg-white" />
-            <input required placeholder="Liên kết video mở hộp *" value={retForm.evidenceUrl} onChange={(e) => setRetForm({ ...retForm, evidenceUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
+            <input required placeholder="Liên kết video mở hộp (VD: https://drive.google.com/...) *" value={retForm.evidenceUrl} onChange={(e) => setRetForm({ ...retForm, evidenceUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
             <select value={retForm.refundMethod} onChange={(e) => setRetForm({ ...retForm, refundMethod: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
               <option value="POKE_POINT">Hoàn vào ví điểm (1 điểm = 1₫)</option>
               <option value="BANK_TRANSFER">Chuyển khoản ngân hàng (1–3 ngày)</option>
@@ -1403,7 +1407,7 @@ export default function AccountPage() {
               <button type="button" onClick={() => setReviewItem(null)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
             </div>
             <p className="text-neutral-600 bg-[#FAFAFA] border border-neutral-200 p-2.5">
-              Đánh giá văn bản nhận +300 điểm, đính kèm hình ảnh nhận thêm +300 điểm.
+              Đánh giá văn bản nhận +{formatNumber(revBasePts)} điểm, đính kèm hình ảnh nhận thêm +{formatNumber(revImgPts)} điểm.
             </p>
             <select value={revForm.rating} onChange={(e) => setRevForm({ ...revForm, rating: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
               <option value={5}>5 sao</option>
@@ -1413,7 +1417,7 @@ export default function AccountPage() {
               <option value={1}>1 sao</option>
             </select>
             <textarea required minLength={10} rows={3} placeholder="Nhận xét về sản phẩm và đóng gói (tối thiểu 10 ký tự)..." value={revForm.content} onChange={(e) => setRevForm({ ...revForm, content: e.target.value })} className="w-full p-3 border border-neutral-300 bg-white" />
-            <input placeholder="Liên kết hình ảnh (tùy chọn, +300 điểm)" value={revForm.imageUrl} onChange={(e) => setRevForm({ ...revForm, imageUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
+            <input placeholder={`Liên kết hình ảnh (tùy chọn, +${formatNumber(revImgPts)} điểm)`} value={revForm.imageUrl} onChange={(e) => setRevForm({ ...revForm, imageUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setReviewItem(null)} className="px-4 py-2 border border-neutral-300 cursor-pointer">Đóng</button>
               <button className="px-4 py-2 bg-black text-white font-medium cursor-pointer">Gửi đánh giá</button>

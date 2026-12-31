@@ -203,26 +203,3 @@ export function formatVariantSummary(raw?: string | null): string {
     .replace(/\bHOLO\b/g, "Holo")
     .replace(/\bNORMAL\b/g, "Thường");
 }
-
-export const VIETNAM_PROVINCES: string[] = [
-  "TP. Hồ Chí Minh",
-  "Hà Nội",
-  "Đà Nẵng",
-  "Cần Thơ",
-  "Hải Phòng",
-  "Bình Dương",
-  "Đồng Nai",
-  "Bà Rịa - Vũng Tàu",
-  "Khánh Hòa",
-  "Thừa Thiên Huế",
-  "Lâm Đồng",
-  "Nghệ An",
-  "Thanh Hóa",
-  "Bắc Ninh",
-  "Quảng Ninh",
-  "Long An",
-  "Tiền Giang",
-  "Kiên Giang",
-  "Đắk Lắk",
-  "Bình Định"
-];

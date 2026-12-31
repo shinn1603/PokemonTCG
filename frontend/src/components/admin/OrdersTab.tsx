@@ -37,12 +37,15 @@ const DEFAULT_PACK_FORM = {
   cardboardSandwiched: true,
   bubbleWrapped: true,
   tamperSealApplied: true,
-  packingProofUrl: "https://example.com/packing-photo.jpg",
-  note: "Đóng gói đủ sleeve, toploader, bìa cứng và chống sốc"
+  packingProofUrl: "",
+  note: ""
 };
 
 export default function OrdersTab({ orders, onReload, readOnly = false }: OrdersTabProps) {
-  const { toast } = useApp();
+  const { toast, storeConfig } = useApp();
+  const carrierOptions = storeConfig?.carriers && storeConfig.carriers.length > 0
+    ? storeConfig.carriers
+    : ["Giao Hàng Nhanh (GHN)"];
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
 
@@ -242,8 +245,8 @@ export default function OrdersTab({ orders, onReload, readOnly = false }: Orders
                           type="button"
                           onClick={() => {
                             setShipForm({
-                              shippingCarrier: o.shippingCarrier || "Giao Hàng Nhanh (GHN)",
-                              trackingCode: `GHN${o.orderCode.replace(/[^0-9]/g, "").slice(-8)}`
+                              shippingCarrier: o.shippingCarrier || carrierOptions[0],
+                              trackingCode: `TRK${o.orderCode.replace(/[^0-9]/g, "").slice(-8)}`
                             });
                             setShipOrder(o);
                           }}
@@ -321,11 +324,9 @@ export default function OrdersTab({ orders, onReload, readOnly = false }: Orders
               <button type="button" onClick={() => setShipOrder(null)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
             </div>
             <select value={shipForm.shippingCarrier} onChange={(e) => setShipForm({ ...shipForm, shippingCarrier: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
-              <option value="Giao Hàng Nhanh (GHN)">Giao Hàng Nhanh (GHN)</option>
-              <option value="Giao Hàng Tiết Kiệm (GHTK)">Giao Hàng Tiết Kiệm (GHTK)</option>
-              <option value="J&T Express">J&amp;T Express</option>
-              <option value="Viettel Post">Viettel Post</option>
-              <option value="Giao hỏa tốc nội thành">Giao hỏa tốc nội thành</option>
+              {carrierOptions.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
             </select>
             <input value={shipForm.trackingCode} onChange={(e) => setShipForm({ ...shipForm, trackingCode: e.target.value })} placeholder="Mã vận đơn" className="w-full px-3 py-2 border border-neutral-300" />
             <div className="flex justify-end gap-2 pt-2">

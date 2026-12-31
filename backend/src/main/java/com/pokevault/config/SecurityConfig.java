@@ -60,14 +60,14 @@ public class SecurityConfig {
                                 "/api/v1/auth/forgot-password",
                                 "/api/v1/auth/reset-password"
                         ).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/catalog/**", "/api/v1/vouchers/public", "/api/v1/flash-sales/**", "/api/v1/blog/**", "/api/v1/reviews/product/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/catalog/**", "/api/v1/storefront/**", "/api/v1/vouchers/public", "/api/v1/flash-sales/**", "/api/v1/blog/**", "/api/v1/reviews/product/**").permitAll()
                         .requestMatchers("/api/v1/payments/webhook/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/support/chatbot").permitAll()
                         .requestMatchers("/ws/**", "/ws-native/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/h2-console/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/catalog/products").hasAnyRole("ADMIN", "STAFF_WAREHOUSE")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/catalog/variants/**").hasAnyRole("ADMIN", "STAFF_WAREHOUSE")
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/orders").hasAnyRole("ADMIN", "STAFF_WAREHOUSE", "STAFF_CSKH")
-                        .requestMatchers("/api/v1/admin/analytics/**", "/api/v1/admin/users/**", "/api/v1/admin/catalog/**", "/api/v1/admin/vouchers/**", "/api/v1/admin/flash-sales/**", "/api/v1/admin/notifications/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/analytics/**", "/api/v1/admin/users/**", "/api/v1/admin/catalog/**", "/api/v1/admin/vouchers/**", "/api/v1/admin/flash-sales/**", "/api/v1/admin/notifications/**", "/api/v1/admin/storefront/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/orders/**", "/api/v1/admin/inventory/**").hasAnyRole("ADMIN", "STAFF_WAREHOUSE")
                         .requestMatchers("/api/v1/admin/returns/**", "/api/v1/admin/reviews/**", "/api/v1/admin/support/**", "/api/v1/admin/blog/**").hasAnyRole("ADMIN", "STAFF_CSKH")
                         .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "STAFF_WAREHOUSE", "STAFF_CSKH")

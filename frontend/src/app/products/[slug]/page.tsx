@@ -28,13 +28,6 @@ const IMAGE_TYPE_LABEL: Record<string, string> = {
   PACKAGING: "Đóng gói"
 };
 
-const PACKING_NOTE_BY_TYPE: Record<ProductDetail["productType"], string> = {
-  SINGLE: "Thẻ lẻ được bọc sleeve, đặt trong toploader 35pt, cố định bìa cứng hai mặt và bọc chống sốc trước khi giao.",
-  GRADED: "Slab được bọc túi chống trầy, đệm xốp hơi nhiều lớp và đóng hộp cứng riêng có tem niêm phong khi vận chuyển.",
-  SEALED: "Hộp và gói bài giữ nguyên seal nhà máy, bọc chống sốc và đóng thùng carton cứng bảo vệ góc hộp.",
-  ACCESSORY: "Phụ kiện nguyên hộp hoặc bao bì gốc, đệm chống sốc và đóng thùng carton cứng trước khi bàn giao đơn vị vận chuyển."
-};
-
 interface ReviewItem {
   id: number;
   userName: string;
@@ -48,7 +41,7 @@ interface ReviewItem {
 export default function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
-  const { user, addToCart, toggleCompare, compareIds, toast } = useApp();
+  const { user, storeConfig, addToCart, toggleCompare, compareIds, toast } = useApp();
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
@@ -71,7 +64,7 @@ export default function ProductDetailPage() {
         const prod = res.data;
         setProduct(prod);
         document.title = `${prod.name} | PokéVault Store`;
-        setActiveImageUrl(prod.baseImageUrl || prod.images?.[0]?.url || "https://images.pokemontcg.io/sv3pt5/symbol.png");
+        setActiveImageUrl(prod.baseImageUrl || prod.images?.[0]?.url || "");
         const flashAvail = prod.variants.find((v) => v.active && v.availableStock > 0 && v.flashSalePrice != null);
         const firstAvail = flashAvail || prod.variants.find((v) => v.active && v.availableStock > 0) || prod.variants[0] || null;
         setSelectedVariant(firstAvail);
@@ -233,7 +226,12 @@ export default function ProductDetailPage() {
     return list;
   })();
 
-  const displayedImg = activeImageUrl || gallery[0]?.url || "https://images.pokemontcg.io/sv3pt5/symbol.png";
+  const displayedImg = activeImageUrl || gallery[0]?.url || "";
+  const packingNote = storeConfig?.packingNotes?.[product.productType] || "";
+  const maxReviewPts =
+    (storeConfig?.reviewBasePoints ?? 300) +
+    (storeConfig?.reviewImageBonusPoints ?? 300) +
+    (storeConfig?.reviewVideoBonusPoints ?? 300);
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 py-8 space-y-12">
@@ -262,11 +260,15 @@ export default function ProductDetailPage() {
                 </span>
               )}
             </div>
-            <img
-              src={displayedImg}
-              alt={product.name}
-              className="max-h-[420px] max-w-full object-contain transition-opacity duration-200"
-            />
+            {displayedImg ? (
+              <img
+                src={displayedImg}
+                alt={product.name}
+                className="max-h-[420px] max-w-full object-contain transition-opacity duration-200"
+              />
+            ) : (
+              <div className="text-xs text-neutral-400">Chưa có hình ảnh</div>
+            )}
             {selectedVariant?.certVerifyUrl && (
               <a
                 href={selectedVariant.certVerifyUrl}
@@ -504,11 +506,13 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          {/* Packing standard note */}
-          <div className="p-4 bg-[#FAFAFA] border border-neutral-200 text-xs text-neutral-600 space-y-1">
-            <div className="font-semibold text-black">Quy cách đóng gói</div>
-            <p>{PACKING_NOTE_BY_TYPE[product.productType]}</p>
-          </div>
+          {/* Packing standard note (DB-driven) */}
+          {packingNote && (
+            <div className="p-4 bg-[#FAFAFA] border border-neutral-200 text-xs text-neutral-600 space-y-1">
+              <div className="font-semibold text-black">Quy cách đóng gói</div>
+              <p>{packingNote}</p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -593,7 +597,7 @@ export default function ProductDetailPage() {
                 Đánh giá từ người mua ({reviews.length})
               </h2>
               <span className="text-xs text-neutral-500">
-                Đánh giá đơn đã mua kèm hình ảnh hoặc video nhận tối đa 900 điểm
+                Đánh giá đơn đã mua kèm hình ảnh hoặc video nhận tối đa {maxReviewPts.toLocaleString("vi-VN")} điểm
               </span>
             </div>
 

@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { apiFetch, clearAuthTokens, getAccessToken, setAuthTokens } from "@/lib/api";
-import { CartData, UserProfile } from "@/lib/types";
+import { CartData, StorefrontConfig, UserProfile } from "@/lib/types";
 
 interface ToastAction {
   label: string;
@@ -20,11 +20,13 @@ interface ToastMessage {
 interface AppContextValue {
   user: UserProfile | null;
   cart: CartData | null;
+  storeConfig: StorefrontConfig | null;
   compareIds: number[];
   loadingAuth: boolean;
   toast: (text: string, type?: "success" | "error" | "info", action?: ToastAction) => void;
   refreshUser: () => Promise<void>;
   refreshCart: () => Promise<void>;
+  refreshStoreConfig: () => Promise<void>;
   loginWithTokens: (accessToken: string, refreshToken: string, profile: UserProfile) => Promise<void>;
   logout: () => Promise<void>;
   addToCart: (variantId: number, quantity?: number) => Promise<boolean>;
@@ -37,6 +39,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [cart, setCart] = useState<CartData | null>(null);
+  const [storeConfig, setStoreConfig] = useState<StorefrontConfig | null>(null);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const compareIdsRef = useRef<number[]>([]);
   compareIdsRef.current = compareIds;
@@ -50,6 +53,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
+  }, []);
+
+  const refreshStoreConfig = useCallback(async () => {
+    try {
+      const res = await apiFetch<StorefrontConfig>("/api/v1/storefront/config");
+      setStoreConfig(res.data);
+    } catch {}
   }, []);
 
   const refreshCart = useCallback(async () => {
@@ -85,6 +95,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [refreshCart]);
 
   useEffect(() => {
+    refreshStoreConfig();
     refreshUser();
     try {
       const saved = localStorage.getItem("pv_compare_ids");
@@ -96,7 +107,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } catch {}
-  }, [refreshUser]);
+  }, [refreshStoreConfig, refreshUser]);
 
   const loginWithTokens = async (accessToken: string, refreshToken: string, profile: UserProfile) => {
     setAuthTokens(accessToken, refreshToken);
@@ -172,11 +183,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         cart,
+        storeConfig,
         compareIds,
         loadingAuth,
         toast,
         refreshUser,
         refreshCart,
+        refreshStoreConfig,
         loginWithTokens,
         logout,
         addToCart,

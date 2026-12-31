@@ -4,32 +4,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Clock, Loader2, ShoppingBag } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { BlogPostSummary, FlashSale, PageResponse, ProductSummary, TcgSet } from "@/lib/types";
+import { BlogPostSummary, FlashSale, HeroProductItem, PageResponse, ProductSummary, TcgSet } from "@/lib/types";
 import { formatCountdown, formatVnd } from "@/lib/format";
 import ProductCard from "@/components/ProductCard";
 import SlidingTabs, { TabOption } from "@/components/SlidingTabs";
 import { useApp } from "@/context/AppContext";
-
-const HERO_CARDS = [
-  {
-    name: "Charizard ex #199/165",
-    setLabel: "Scarlet & Violet — 151",
-    img: "https://images.pokemontcg.io/sv3pt5/199_hires.png",
-    slug: "charizard-ex-199-165-sv151"
-  },
-  {
-    name: "Umbreon VMAX PSA 10",
-    setLabel: "Evolving Skies — Graded",
-    img: "https://images.pokemontcg.io/swsh7/215_hires.png",
-    slug: "umbreon-vmax-215-203-psa-10"
-  },
-  {
-    name: "Pikachu ex #238/191",
-    setLabel: "Surging Sparks — SIR",
-    img: "https://images.pokemontcg.io/sv8/238_hires.png",
-    slug: "pikachu-ex-238-191-surging-sparks"
-  }
-];
 
 type ShowcaseTab = "ALL" | "SINGLE" | "SEALED" | "GRADED" | "ACCESSORY";
 
@@ -42,7 +21,7 @@ const SHOWCASE_TABS: TabOption<ShowcaseTab>[] = [
 ];
 
 export default function HomePage() {
-  const { addToCart } = useApp();
+  const { addToCart, storeConfig } = useApp();
   const [activeHeroIdx, setActiveHeroIdx] = useState(0);
   const [showcaseTab, setShowcaseTab] = useState<ShowcaseTab>("ALL");
 
@@ -79,6 +58,22 @@ export default function HomePage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const heroCards: HeroProductItem[] = useMemo(() => {
+    if (storeConfig?.heroProducts && storeConfig.heroProducts.length > 0) {
+      return storeConfig.heroProducts;
+    }
+    return featured.slice(0, 3).map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      setLabel: p.set?.name || p.productType,
+      imageUrl: p.baseImageUrl
+    }));
+  }, [storeConfig?.heroProducts, featured]);
+
+  const safeHeroIdx = heroCards.length > 0 ? activeHeroIdx % heroCards.length : 0;
+  const activeHero = heroCards[safeHeroIdx] || null;
+
   const activeSale = useMemo(
     () => flashSales.find((f) => f.status === "ACTIVE" && new Date(f.endTime).getTime() > nowMs) || null,
     [flashSales, nowMs]
@@ -114,18 +109,20 @@ export default function HomePage() {
 
   return (
     <div className="space-y-14 pb-10">
-      {/* Hero Banner with Layered Blurred Atmospheric Background */}
+      {/* Hero Banner with Layered Blurred Atmospheric Background (100% DB-driven) */}
       <section className="relative overflow-hidden bg-[#09090B] text-white border-b border-neutral-900">
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none select-none overflow-hidden">
-          {HERO_CARDS.map((card, idx) => (
-            <img
-              key={card.slug}
-              src={card.img}
-              alt=""
-              className={`absolute inset-0 w-full h-full object-cover scale-125 blur-3xl transition-opacity duration-500 ease-out ${
-                idx === activeHeroIdx ? "opacity-35" : "opacity-0"
-              }`}
-            />
+          {heroCards.map((card, idx) => (
+            card.imageUrl ? (
+              <img
+                key={card.slug}
+                src={card.imageUrl}
+                alt=""
+                className={`absolute inset-0 w-full h-full object-cover scale-125 blur-3xl transition-opacity duration-500 ease-out ${
+                  idx === safeHeroIdx ? "opacity-35" : "opacity-0"
+                }`}
+              />
+            ) : null
           ))}
           <div className="absolute inset-0 bg-gradient-to-r from-[#09090B]/92 via-[#09090B]/74 to-[#09090B]/78" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-transparent to-[#09090B]/40" />
@@ -135,13 +132,13 @@ export default function HomePage() {
         <div className="relative z-10 max-w-[1280px] mx-auto px-4 py-10 sm:py-12 lg:py-16 grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           <div className="lg:col-span-5 space-y-5">
             <div className="text-[11px] uppercase tracking-[0.2em] text-neutral-300">
-              {HERO_CARDS[activeHeroIdx].setLabel}
+              {activeHero?.setLabel || storeConfig?.brandShort || "POKÉMON TCG"}
             </div>
             <h1 className="text-2xl sm:text-4xl font-bold tracking-tight leading-tight text-white">
-              Scarlet &amp; Violet — 151 &amp; Prismatic Evolutions
+              {storeConfig?.heroTitle || "Scarlet & Violet — 151 & Prismatic Evolutions"}
             </h1>
             <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed max-w-md">
-              Thẻ lẻ chính hãng, sản phẩm nguyên seal và thẻ chấm điểm PSA / CGC tra cứu mã chứng nhận trực tiếp.
+              {storeConfig?.heroSubtitle || "Thẻ lẻ chính hãng, sản phẩm nguyên seal và thẻ chấm điểm PSA / CGC tra cứu mã chứng nhận trực tiếp."}
             </p>
 
             <div className="flex flex-wrap gap-3 pt-1">
@@ -159,55 +156,63 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="flex items-center gap-2 pt-2">
-              {HERO_CARDS.map((card, idx) => (
-                <button
-                  key={card.slug}
-                  type="button"
-                  onClick={() => setActiveHeroIdx(idx)}
-                  aria-label={`Xem ${card.name}`}
-                  className={`h-1 transition-[width,background-color] duration-200 cursor-pointer ${
-                    idx === activeHeroIdx ? "w-8 bg-white" : "w-3 bg-white/30 hover:bg-white/60"
-                  }`}
-                />
-              ))}
-            </div>
+            {heroCards.length > 0 && (
+              <div className="flex items-center gap-2 pt-2">
+                {heroCards.map((card, idx) => (
+                  <button
+                    key={card.slug}
+                    type="button"
+                    onClick={() => setActiveHeroIdx(idx)}
+                    aria-label={`Xem ${card.name}`}
+                    className={`h-1 transition-[width,background-color] duration-200 cursor-pointer ${
+                      idx === safeHeroIdx ? "w-8 bg-white" : "w-3 bg-white/30 hover:bg-white/60"
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="lg:col-span-7 grid grid-cols-3 gap-2.5 sm:gap-4">
-            {HERO_CARDS.map((c, idx) => {
-              const isFocused = idx === activeHeroIdx;
-              return (
-                <Link
-                  key={c.slug}
-                  href={`/products/${c.slug}`}
-                  onMouseEnter={() => setActiveHeroIdx(idx)}
-                  onFocus={() => setActiveHeroIdx(idx)}
-                  className="group block text-center cursor-pointer"
-                >
-                  <div
-                    className={`backdrop-blur-md border p-2 sm:p-3 flex items-center justify-center aspect-[3/4] transition-[transform,border-color,background-color,box-shadow] duration-200 ${
-                      isFocused
-                        ? "bg-white/[0.1] border-white/40 -translate-y-1 shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
-                        : "bg-white/[0.04] border-white/15 hover:border-white/30"
-                    }`}
-                  >
-                    <img
-                      src={c.img}
-                      alt={c.name}
-                      className="max-h-full object-contain transition-transform duration-300 ease-out group-hover:scale-[1.04]"
-                    />
-                  </div>
-                  <div
-                    className={`text-[11px] sm:text-xs mt-2 truncate transition-colors duration-200 ${
-                      isFocused ? "text-white font-medium" : "text-neutral-400 group-hover:text-neutral-200"
-                    }`}
-                  >
-                    {c.name}
-                  </div>
-                </Link>
-              );
-            })}
+            {heroCards.length === 0
+              ? [1, 2, 3].map((i) => (
+                  <div key={i} className="aspect-[3/4] bg-white/[0.06] border border-white/10 animate-pulse" />
+                ))
+              : heroCards.map((c, idx) => {
+                  const isFocused = idx === safeHeroIdx;
+                  return (
+                    <Link
+                      key={c.slug}
+                      href={`/products/${c.slug}`}
+                      onMouseEnter={() => setActiveHeroIdx(idx)}
+                      onFocus={() => setActiveHeroIdx(idx)}
+                      className="group block text-center cursor-pointer"
+                    >
+                      <div
+                        className={`backdrop-blur-md border p-2 sm:p-3 flex items-center justify-center aspect-[3/4] transition-[transform,border-color,background-color,box-shadow] duration-200 ${
+                          isFocused
+                            ? "bg-white/[0.1] border-white/40 -translate-y-1 shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
+                            : "bg-white/[0.04] border-white/15 hover:border-white/30"
+                        }`}
+                      >
+                        {c.imageUrl && (
+                          <img
+                            src={c.imageUrl}
+                            alt={c.name}
+                            className="max-h-full object-contain transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+                          />
+                        )}
+                      </div>
+                      <div
+                        className={`text-[11px] sm:text-xs mt-2 truncate transition-colors duration-200 ${
+                          isFocused ? "text-white font-medium" : "text-neutral-400 group-hover:text-neutral-200"
+                        }`}
+                      >
+                        {c.name}
+                      </div>
+                    </Link>
+                  );
+                })}
           </div>
         </div>
       </section>

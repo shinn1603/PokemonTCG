@@ -135,7 +135,7 @@ function CategoryNavStrip() {
 
 export default function Navbar() {
   const router = useRouter();
-  const { user, cart, compareIds, logout } = useApp();
+  const { user, cart, storeConfig, compareIds, logout } = useApp();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<AutocompleteItem[]>([]);
   const [searchedEmpty, setSearchedEmpty] = useState(false);
@@ -225,11 +225,15 @@ export default function Navbar() {
                 onClick={() => setOpenDrop(false)}
                 className="flex items-center gap-3 px-3 py-2.5 hover:bg-[#FAFAFA] border-b border-neutral-100 transition-colors duration-150"
               >
-                <img
-                  src={item.imageUrl || "https://images.pokemontcg.io/sv3pt5/symbol.png"}
-                  alt={item.name}
-                  className="w-10 h-10 object-contain bg-[#FAFAFA] border border-neutral-100 p-0.5 shrink-0"
-                />
+                {item.imageUrl ? (
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="w-10 h-10 object-contain bg-[#FAFAFA] border border-neutral-100 p-0.5 shrink-0"
+                  />
+                ) : (
+                  <div className="w-10 h-10 bg-[#FAFAFA] border border-neutral-100 shrink-0" />
+                )}
                 <div className="flex-1 min-w-0">
                   <div className="text-xs font-medium text-black truncate">{item.name}</div>
                   <div className="text-[11px] text-neutral-500">{item.setName || item.productType}</div>
@@ -256,8 +260,10 @@ export default function Navbar() {
       <div className="bg-black text-white text-[11px] sm:text-[12px] py-1.5">
         <div className="max-w-[1280px] mx-auto px-4 flex items-center justify-between gap-3">
           <div className="truncate text-neutral-300">
-            <span>Hotline: 0901 234 567</span>
-            <span className="hidden sm:inline">&nbsp;&nbsp;|&nbsp;&nbsp;TP. Hồ Chí Minh</span>
+            {storeConfig?.hotline && <span>Hotline: {storeConfig.hotline}</span>}
+            {storeConfig?.storeCity && (
+              <span className="hidden sm:inline">&nbsp;&nbsp;|&nbsp;&nbsp;{storeConfig.storeCity}</span>
+            )}
           </div>
           <div className="flex items-center gap-3 sm:gap-4 shrink-0 text-neutral-300">
             <Link href="/vouchers" className="hover:text-white transition-colors duration-200 whitespace-nowrap">
@@ -295,7 +301,7 @@ export default function Navbar() {
             href="/"
             className="text-lg sm:text-xl font-black tracking-tight text-black shrink-0 uppercase whitespace-nowrap"
           >
-            POKÉVAULT
+            {storeConfig?.brandShort || "POKÉVAULT"}
           </Link>
 
           {/* Desktop Centered Search */}

@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { MessageSquare, Send, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { ProductSummary } from "@/lib/types";
+import { ProductSummary, SupportFaq } from "@/lib/types";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 import SlidingTabs, { TabOption } from "@/components/SlidingTabs";
@@ -29,17 +29,22 @@ const SUPPORT_TABS: TabOption<"ai" | "live">[] = [
   { id: "live", label: "Chat nhân viên" }
 ];
 
-const QUICK_PROMPTS = [
-  "Chính sách giao hàng & COD",
-  "Phân biệt thẻ thật giả",
-  "Tình trạng NM / LP là gì?",
-  "Tìm thẻ dưới 500k"
-];
-
 export default function SupportWidget() {
   const { user, toast } = useApp();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"ai" | "live">("ai");
+  const [quickPrompts, setQuickPrompts] = useState<string[]>([]);
+
+  useEffect(() => {
+    apiFetch<SupportFaq[]>("/api/v1/storefront/faqs")
+      .then((res) => {
+        const prompts = (res.data || [])
+          .filter((f) => f.showAsQuickPrompt)
+          .map((f) => f.question);
+        setQuickPrompts(prompts);
+      })
+      .catch(() => {});
+  }, []);
 
   const [aiInput, setAiInput] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
@@ -216,9 +221,9 @@ export default function SupportWidget() {
                     )}
                   </div>
                 ))}
-                {aiMessages.length <= 1 && (
+                {aiMessages.length <= 1 && quickPrompts.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {QUICK_PROMPTS.map((q) => (
+                    {quickPrompts.map((q) => (
                       <button
                         key={q}
                         type="button"

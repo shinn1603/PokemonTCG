@@ -22,6 +22,8 @@ import com.pokevault.modules.payment.PaymentTransaction;
 import com.pokevault.modules.payment.PaymentTransactionRepository;
 import com.pokevault.modules.promotion.FlashSaleItem;
 import com.pokevault.modules.promotion.PromotionService;
+import com.pokevault.modules.storefront.ShippingZone;
+import com.pokevault.modules.storefront.StorefrontConfigService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -54,7 +56,7 @@ public class OrderService {
     private final LoyaltyService loyaltyService;
     private final EmailNotificationService emailService;
     private final OtpService otpService;
-    private final AppProperties appProperties;
+    private final StorefrontConfigService storefrontConfigService;
 
     public OrderService(OrderRepository orderRepository,
                         PaymentTransactionRepository paymentTxRepository,
@@ -68,7 +70,7 @@ public class OrderService {
                         LoyaltyService loyaltyService,
                         EmailNotificationService emailService,
                         OtpService otpService,
-                        AppProperties appProperties) {
+                        StorefrontConfigService storefrontConfigService) {
         this.orderRepository = orderRepository;
         this.paymentTxRepository = paymentTxRepository;
         this.userRepository = userRepository;
@@ -81,7 +83,7 @@ public class OrderService {
         this.loyaltyService = loyaltyService;
         this.emailService = emailService;
         this.otpService = otpService;
-        this.appProperties = appProperties;
+        this.storefrontConfigService = storefrontConfigService;
     }
 
     @Transactional
@@ -201,7 +203,8 @@ public class OrderService {
 
         boolean onlinePayment = !"COD".equals(paymentMethod);
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expiresAt = onlinePayment ? now.plusMinutes(appProperties.getBusiness().getReservationMinutes()) : null;
+        int reserveMins = storefrontConfigService.getReservationMinutes();
+        LocalDateTime expiresAt = onlinePayment ? now.plusMinutes(reserveMins) : null;
 
         Order order = new Order();
         order.setOrderCode(generateOrderCode());
@@ -252,7 +255,7 @@ public class OrderService {
 
         addHistory(order, null, order.getStatus(),
                 onlinePayment
-                        ? "Đơn hàng đã tạo, giữ chỗ tồn kho " + appProperties.getBusiness().getReservationMinutes() + " phút chờ thanh toán " + paymentMethod
+                        ? "Đơn hàng đã tạo, giữ chỗ tồn kho " + reserveMins + " phút chờ thanh toán " + paymentMethod
                         : "Đơn hàng COD đã tạo, đang chờ cửa hàng xác nhận",
                 user.getEmail());
 
@@ -470,10 +473,11 @@ public class OrderService {
         transition(order, OrderStatus.COMPLETED, "Khách hàng xác nhận đã nhận hàng và hài lòng", actor);
         order.setCompletedAt(LocalDateTime.now());
         if (!Boolean.TRUE.equals(order.getPointsEarnedAwarded())) {
-            long earned = Math.round(order.getSubtotal().doubleValue() * appProperties.getBusiness().getPointEarnRate());
+            double earnRate = storefrontConfigService.getPointEarnRate();
+            long earned = Math.round(order.getSubtotal().doubleValue() * earnRate);
             if (earned > 0) {
                 loyaltyService.creditPoints(order.getUser().getId(), earned, "EARN_ORDER", "ORDER",
-                        order.getOrderCode(), "Tích 1% PokéPoint khi hoàn tất đơn " + order.getOrderCode());
+                        order.getOrderCode(), "Tích " + Math.round(earnRate * 100) + "% PokéPoint khi hoàn tất đơn " + order.getOrderCode());
             }
             order.setPointsEarnedAwarded(true);
         }
@@ -484,9 +488,10 @@ public class OrderService {
     @Transactional
     public void expireUnpaidOrders() {
         List<Order> expired = orderRepository.findByStatusAndPaymentExpiresAtBefore(OrderStatus.PENDING_PAYMENT, LocalDateTime.now());
+        int reserveMins = storefrontConfigService.getReservationMinutes();
         for (Order order : expired) {
             log.info("Auto-cancelling expired unpaid order {}", order.getOrderCode());
-            performCancelOrder(order, "Tự động hủy do quá thời hạn thanh toán " + appProperties.getBusiness().getReservationMinutes() + " phút", "SYSTEM_SCHEDULER");
+            performCancelOrder(order, "Tự động hủy do quá thời hạn thanh toán " + reserveMins + " phút", "SYSTEM_SCHEDULER");
         }
     }
 
@@ -644,7 +649,7 @@ public class OrderService {
 
         long userBalance = loyaltyService.getBalance(userId);
         BigDecimal afterVoucher = subtotal.subtract(discountEval.discountAmount()).max(BigDecimal.ZERO);
-        long maxByPercent = afterVoucher.multiply(BigDecimal.valueOf(appProperties.getBusiness().getMaxPointDiscountPercent()))
+        long maxByPercent = afterVoucher.multiply(BigDecimal.valueOf(storefrontConfigService.getMaxPointDiscountPercent()))
                 .divide(BigDecimal.valueOf(100), 0, RoundingMode.FLOOR).longValue();
         long maxUsablePoints = Math.min(userBalance, maxByPercent);
 
@@ -658,7 +663,7 @@ public class OrderService {
         BigDecimal netShipping = shippingFee.subtract(shippingEval.discountAmount()).max(BigDecimal.ZERO);
         BigDecimal grandTotal = afterVoucher.subtract(pointDiscount).max(BigDecimal.ZERO).add(netShipping);
 
-        BigDecimal codLimit = appProperties.getBusiness().getCodMaxAmount();
+        BigDecimal codLimit = storefrontConfigService.getCodMaxAmount();
         boolean codAllowed = grandTotal.compareTo(codLimit) <= 0 && !hasPreorder;
         String codDisabledReason = null;
         if (hasPreorder) {
@@ -692,15 +697,42 @@ public class OrderService {
     }
 
     private List<OrderDtos.ShippingOption> buildShippingOptions(String province) {
-        String p = province != null ? province.toLowerCase() : "";
-        boolean isMetro = p.contains("hồ chí minh") || p.contains("ho chi minh") || p.contains("hcm") || p.contains("hà nội") || p.contains("ha noi");
+        Optional<ShippingZone> zoneOpt = storefrontConfigService.findShippingZoneForProvince(province);
         List<OrderDtos.ShippingOption> list = new ArrayList<>();
-        if (isMetro) {
-            list.add(new OrderDtos.ShippingOption("EXPRESS", "Giao hỏa tốc nội thành (Shipper TCG)", "2 - 4 giờ", BigDecimal.valueOf(40_000), List.of("PokéVault Express Nội Thành", "Ahamove")));
-            list.add(new OrderDtos.ShippingOption("STANDARD", "Giao tiêu chuẩn (Chống sốc 4 lớp)", "1 - 2 ngày", BigDecimal.valueOf(30_000), List.of("Giao Hàng Nhanh (GHN)", "Giao Hàng Tiết Kiệm (GHTK)", "J&T Express")));
-        } else {
-            list.add(new OrderDtos.ShippingOption("STANDARD", "Giao tiêu chuẩn liên tỉnh (Chống sốc 4 lớp)", "2 - 4 ngày", BigDecimal.valueOf(35_000), List.of("Giao Hàng Nhanh (GHN)", "Giao Hàng Tiết Kiệm (GHTK)", "Viettel Post", "J&T Express")));
+        if (zoneOpt.isPresent()) {
+            ShippingZone zone = zoneOpt.get();
+            List<String> carriers = JsonUtils.fromJsonList(zone.getCarriersJson());
+            if (Boolean.TRUE.equals(zone.getExpressEnabled())) {
+                List<String> expressCarriers = carriers.stream()
+                        .filter(c -> c.toLowerCase().contains("express") || c.toLowerCase().contains("ahamove") || c.toLowerCase().contains("nội thành"))
+                        .toList();
+                list.add(new OrderDtos.ShippingOption(
+                        "EXPRESS",
+                        "Giao hỏa tốc nội thành (Shipper TCG)",
+                        zone.getExpressEta() != null ? zone.getExpressEta() : "2 - 4 giờ",
+                        zone.getExpressFee(),
+                        expressCarriers.isEmpty() ? carriers : expressCarriers
+                ));
+            }
+            list.add(new OrderDtos.ShippingOption(
+                    "STANDARD",
+                    Boolean.TRUE.equals(zone.getMetro())
+                            ? "Giao tiêu chuẩn (Chống sốc 4 lớp)"
+                            : "Giao tiêu chuẩn liên tỉnh (Chống sốc 4 lớp)",
+                    zone.getStandardEta(),
+                    zone.getStandardFee(),
+                    carriers
+            ));
+            return list;
         }
+        // Fallback if province not yet added to shipping_zones table
+        list.add(new OrderDtos.ShippingOption(
+                "STANDARD",
+                "Giao tiêu chuẩn liên tỉnh (Chống sốc 4 lớp)",
+                "2 - 4 ngày",
+                BigDecimal.valueOf(35_000),
+                List.of("Giao Hàng Nhanh (GHN)", "Giao Hàng Tiết Kiệm (GHTK)", "Viettel Post")
+        ));
         return list;
     }
 
@@ -748,10 +780,12 @@ public class OrderService {
     }
 
     private String buildVietQrUrl(BigDecimal amount, String content) {
-        AppProperties.VietQr qr = appProperties.getVietqr();
+        String bankId = storefrontConfigService.getVietQrBankId();
+        String accountNo = storefrontConfigService.getVietQrAccountNo();
+        String accountName = storefrontConfigService.getVietQrAccountName();
         String addInfo = URLEncoder.encode(content, StandardCharsets.UTF_8);
-        String accName = URLEncoder.encode(qr.getAccountName(), StandardCharsets.UTF_8);
-        return "https://img.vietqr.io/image/" + qr.getBankId() + "-" + qr.getAccountNo()
+        String accName = URLEncoder.encode(accountName, StandardCharsets.UTF_8);
+        return "https://img.vietqr.io/image/" + bankId + "-" + accountNo
                 + "-compact2.png?amount=" + amount.longValue() + "&addInfo=" + addInfo + "&accountName=" + accName;
     }
 
@@ -769,8 +803,8 @@ public class OrderService {
         OrderDtos.PaymentInfoResponse payInfo = paymentTxRepository.findTopByOrderIdOrderByCreatedAtDesc(o.getId())
                 .map(tx -> new OrderDtos.PaymentInfoResponse(
                         tx.getProvider(), tx.getStatus(), tx.getAmount(),
-                        appProperties.getVietqr().getBankId(), appProperties.getVietqr().getAccountNo(),
-                        appProperties.getVietqr().getAccountName(), tx.getTransferContent(),
+                        storefrontConfigService.getVietQrBankId(), storefrontConfigService.getVietQrAccountNo(),
+                        storefrontConfigService.getVietQrAccountName(), tx.getTransferContent(),
                         tx.getQrUrl(), o.getPaymentExpiresAt(), tx.getPaidAt()
                 )).orElse(null);
 

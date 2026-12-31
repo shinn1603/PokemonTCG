@@ -62,6 +62,83 @@ export interface EmailLogItem {
   createdAt: string;
 }
 
+export interface HeroProductItem {
+  id: number;
+  slug: string;
+  name: string;
+  setLabel: string;
+  imageUrl?: string;
+}
+
+export interface ShippingZone {
+  id: number;
+  provinceName: string;
+  metro: boolean;
+  standardFee: number;
+  standardEta: string;
+  expressEnabled: boolean;
+  expressFee: number;
+  expressEta?: string;
+  carriers: string[];
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface StorePolicy {
+  id: number;
+  slug: string;
+  title: string;
+  content: string;
+  sortOrder: number;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface SupportFaq {
+  id: number;
+  question: string;
+  keywords: string;
+  answer: string;
+  relatedProductType?: string;
+  showAsQuickPrompt: boolean;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface StoreSettingItem {
+  key: string;
+  value: string;
+  valueType: string;
+  groupName: string;
+  label: string;
+  updatedAt: string;
+}
+
+export interface StorefrontConfig {
+  storeName: string;
+  brandShort: string;
+  hotline: string;
+  contactEmail: string;
+  storeAddress: string;
+  storeCity: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroProducts: HeroProductItem[];
+  codMaxAmount: number;
+  reservationMinutes: number;
+  returnWindowDays: number;
+  maxPointDiscountPercent: number;
+  pointEarnRate: number;
+  reviewBasePoints: number;
+  reviewImageBonusPoints: number;
+  reviewVideoBonusPoints: number;
+  weeklyCheckinRewards: number[];
+  packingNotes: Record<string, string>;
+  shippingZones: ShippingZone[];
+  carriers: string[];
+  policies: StorePolicy[];
+}
+
 export interface Address {
   id: number;
   receiverName: string;

@@ -12,6 +12,7 @@ import com.pokevault.modules.inventory.InventoryService;
 import com.pokevault.modules.loyalty.LoyaltyService;
 import com.pokevault.modules.order.*;
 import com.pokevault.modules.payment.PaymentTransactionRepository;
+import com.pokevault.modules.storefront.StorefrontConfigService;
 import jakarta.validation.constraints.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +34,7 @@ public class AftersalesService {
     private final LoyaltyService loyaltyService;
     private final InventoryService inventoryService;
     private final PaymentTransactionRepository paymentTxRepository;
-    private final AppProperties appProperties;
+    private final StorefrontConfigService storefrontConfigService;
 
     public AftersalesService(ReturnRequestRepository returnRepository,
                              ProductReviewRepository reviewRepository,
@@ -44,7 +45,7 @@ public class AftersalesService {
                              LoyaltyService loyaltyService,
                              InventoryService inventoryService,
                              PaymentTransactionRepository paymentTxRepository,
-                             AppProperties appProperties) {
+                             StorefrontConfigService storefrontConfigService) {
         this.returnRepository = returnRepository;
         this.reviewRepository = reviewRepository;
         this.orderRepository = orderRepository;
@@ -54,7 +55,7 @@ public class AftersalesService {
         this.loyaltyService = loyaltyService;
         this.inventoryService = inventoryService;
         this.paymentTxRepository = paymentTxRepository;
-        this.appProperties = appProperties;
+        this.storefrontConfigService = storefrontConfigService;
     }
 
     public record CreateReturnRequest(
@@ -115,7 +116,7 @@ public class AftersalesService {
         if (order.getStatus() != OrderStatus.DELIVERED) {
             throw new BusinessException("Chỉ đơn hàng ở trạng thái Đã giao (DELIVERED) mới được gửi yêu cầu đổi trả");
         }
-        int windowDays = appProperties.getBusiness().getReturnWindowDays();
+        int windowDays = storefrontConfigService.getReturnWindowDays();
         if (order.getDeliveredAt() != null && order.getDeliveredAt().plusDays(windowDays).isBefore(LocalDateTime.now())) {
             throw new BusinessException("Đã quá thời hạn " + windowDays + " ngày đổi trả kể từ khi giao hàng");
         }
@@ -264,11 +265,11 @@ public class AftersalesService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy user"));
 
-        long reward = 300L; // Base review reward
+        long reward = storefrontConfigService.getReviewBasePoints();
         boolean hasImages = req.imageUrls() != null && !req.imageUrls().isEmpty();
         boolean hasVideo = req.videoUrl() != null && !req.videoUrl().isBlank();
-        if (hasImages) reward += 300L;
-        if (hasVideo) reward += 300L;
+        if (hasImages) reward += storefrontConfigService.getReviewImageBonusPoints();
+        if (hasVideo) reward += storefrontConfigService.getReviewVideoBonusPoints();
 
         ProductReview review = new ProductReview();
         review.setProduct(product);

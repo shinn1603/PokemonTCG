@@ -9,6 +9,9 @@ import com.pokevault.modules.catalog.CatalogDtos;
 import com.pokevault.modules.catalog.CatalogService;
 import com.pokevault.modules.catalog.ProductRepository;
 import com.pokevault.modules.catalog.ProductType;
+import com.pokevault.modules.storefront.StorefrontConfigService;
+import com.pokevault.modules.storefront.SupportFaq;
+import com.pokevault.modules.storefront.SupportFaqRepository;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.http.HttpStatus;
@@ -42,19 +45,25 @@ public class SupportService {
     private final ProductRepository productRepository;
     private final CatalogService catalogService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final SupportFaqRepository faqRepository;
+    private final StorefrontConfigService storefrontConfigService;
 
     public SupportService(ChatRoomRepository roomRepository,
                           ChatMessageRepository messageRepository,
                           UserRepository userRepository,
                           ProductRepository productRepository,
                           CatalogService catalogService,
-                          SimpMessagingTemplate messagingTemplate) {
+                          SimpMessagingTemplate messagingTemplate,
+                          SupportFaqRepository faqRepository,
+                          StorefrontConfigService storefrontConfigService) {
         this.roomRepository = roomRepository;
         this.messageRepository = messageRepository;
         this.userRepository = userRepository;
         this.productRepository = productRepository;
         this.catalogService = catalogService;
         this.messagingTemplate = messagingTemplate;
+        this.faqRepository = faqRepository;
+        this.storefrontConfigService = storefrontConfigService;
     }
 
     public record ChatRoomDto(Long id, Long customerId, String customerName, String customerEmail,
@@ -164,37 +173,7 @@ public class SupportService {
     public ChatbotResponse askAiAssistant(String rawMessage) {
         String msg = rawMessage.toLowerCase().trim();
 
-        // 1. Chính sách đóng gói / chống hàng giả
-        if (msg.contains("thật") || msg.contains("giả") || msg.contains("chính hãng") || msg.contains("đóng gói") || msg.contains("cong")) {
-            return new ChatbotResponse(
-                    "Toàn bộ sản phẩm đều là hàng chính hãng (Anh/Nhật). Thẻ lẻ được đóng gói gồm sleeve, toploader 35pt, bìa cứng hai mặt và chống sốc. Thẻ PSA/BGS/CGC có liên kết tra cứu mã chứng nhận trực tiếp trên trang chi tiết.",
-                    List.of(),
-                    false
-            );
-        }
-
-        // 2. Giải thích tình trạng NM/LP/MP/HP & Graded
-        if (msg.contains("nm") || msg.contains("lp") || msg.contains("condition") || msg.contains("tình trạng") || msg.contains("psa")) {
-            List<CatalogDtos.ProductSummaryResponse> graded = catalogService
-                    .searchProducts(null, ProductType.GRADED, null, null, null, null, null, null, null, null, null, true, "best_selling", 0, 3)
-                    .items();
-            return new ChatbotResponse(
-                    "Phân loại tình trạng thẻ tại PokéVault:\n- NM (Near Mint): Thẻ gần như mới, bề mặt và viền hầu như không trầy xước.\n- LP (Lightly Played): Có vết xước nhỏ hoặc trắng mép nhẹ.\n- MP/HP: Đã qua sử dụng rõ, phù hợp cho bộ bài thi đấu.\n- Graded (PSA/BGS/CGC): Đã chấm điểm, niêm phong và có mã chứng nhận tra cứu.",
-                    graded,
-                    false
-            );
-        }
-
-        // 3. Chính sách đổi trả / COD / hoàn tiền
-        if (msg.contains("đổi trả") || msg.contains("hoàn tiền") || msg.contains("cod") || msg.contains("ship") || msg.contains("vận chuyển") || msg.contains("giao hàng") || msg.contains("bao lâu")) {
-            return new ChatbotResponse(
-                    "Chính sách vận chuyển và đổi trả:\n- Hỗ trợ đổi trả trong 7 ngày với đơn có video mở hộp nếu giao sai hoặc hư hại.\n- COD áp dụng cho đơn hàng có sẵn từ 3.000.000₫ trở xuống. Đơn trên 3.000.000₫ hoặc hàng đặt trước thanh toán qua VietQR (giữ hàng 15 phút).\n- Nội thành TP.HCM và Hà Nội hỗ trợ giao hỏa tốc 2–4 giờ.",
-                    List.of(),
-                    false
-            );
-        }
-
-        // 4. Cần gặp nhân viên
+        // 1. Cần gặp nhân viên
         if (msg.contains("nhân viên") || msg.contains("cskh") || msg.contains("khiếu nại") || msg.contains("lỗi đơn")) {
             return new ChatbotResponse(
                     "Vui lòng chuyển sang mục \"Chat nhân viên\" để trao đổi trực tiếp với bộ phận hỗ trợ.",
@@ -203,8 +182,41 @@ public class SupportService {
             );
         }
 
-        // 5. Gợi ý theo ngân sách (VD: "dưới 500k", "dưới 2 triệu")
+        // 2. Match dynamic FAQs from database (support_faqs) before budget/catalog fallback
         BigDecimal budget = extractBudget(msg);
+        if (budget == null) {
+            List<SupportFaq> faqs = faqRepository.findByActiveTrueOrderBySortOrderAscIdAsc();
+            for (SupportFaq faq : faqs) {
+                boolean matched = msg.equalsIgnoreCase(faq.getQuestion().trim());
+                if (!matched && faq.getKeywords() != null) {
+                    for (String kw : faq.getKeywords().split(",")) {
+                        String k = kw.trim().toLowerCase();
+                        if (!k.isEmpty() && msg.contains(k)) {
+                            matched = true;
+                            break;
+                        }
+                    }
+                }
+                if (matched) {
+                    List<CatalogDtos.ProductSummaryResponse> suggested = List.of();
+                    if (faq.getRelatedProductType() != null && !faq.getRelatedProductType().isBlank()) {
+                        try {
+                            ProductType pt = ProductType.valueOf(faq.getRelatedProductType().trim().toUpperCase());
+                            suggested = catalogService
+                                    .searchProducts(null, pt, null, null, null, null, null, null, null, null, null, true, "best_selling", 0, 3)
+                                    .items();
+                        } catch (IllegalArgumentException ignored) {}
+                    }
+                    return new ChatbotResponse(
+                            storefrontConfigService.interpolatePlaceholders(faq.getAnswer()),
+                            suggested,
+                            false
+                    );
+                }
+            }
+        }
+
+        // 3. Gợi ý theo ngân sách (VD: "dưới 500k", "dưới 2 triệu")
         ProductType detectedType = null;
         if (msg.contains("box") || msg.contains("etb") || msg.contains("pack") || msg.contains("sealed") || msg.contains("hộp")) {
             detectedType = ProductType.SEALED;
@@ -224,8 +236,8 @@ public class SupportService {
             return new ChatbotResponse(reply, items, false);
         }
 
-        // 6. Tìm trực tiếp theo tên Pokémon / Set (Charizard, Pikachu, Umbreon, Mew, 151...)
-        String searchWord = extractPokemonKeyword(msg);
+        // 4. Tìm trực tiếp theo tên sản phẩm / bộ mở rộng trong CSDL
+        String searchWord = extractSearchKeyword(msg);
         List<CatalogDtos.ProductSummaryResponse> found = productRepository.searchAutocomplete(searchWord).stream()
                 .limit(4)
                 .map(catalogService::toSummary)
@@ -239,12 +251,12 @@ public class SupportService {
             );
         }
 
-        // Default fallback: gợi ý sản phẩm nổi bật
+        // 5. Fallback: gợi ý sản phẩm nổi bật từ CSDL
         List<CatalogDtos.ProductSummaryResponse> featured = catalogService
                 .searchProducts(null, null, null, null, null, null, null, null, null, null, true, true, "best_selling", 0, 3)
                 .items();
         return new ChatbotResponse(
-                "Vui lòng nhập tên Pokémon (Charizard, Pikachu, Umbreon...), mức giá (hộp dưới 2 triệu) hoặc hỏi về tình trạng thẻ NM/LP, vận chuyển và đổi trả.\nSản phẩm nổi bật hiện có:",
+                "Vui lòng nhập tên sản phẩm, mức giá (VD: hộp dưới 2 triệu) hoặc chọn một câu hỏi gợi ý bên trên.\nSản phẩm nổi bật hiện có:",
                 featured,
                 false
         );
@@ -264,10 +276,7 @@ public class SupportService {
         return null;
     }
 
-    private String extractPokemonKeyword(String msg) {
-        for (String known : List.of("charizard", "pikachu", "umbreon", "mew", "gengar", "rayquaza", "lugia", "eevee", "151", "prismatic", "crown zenith", "evolving", "sleeve", "toploader", "binder")) {
-            if (msg.contains(known)) return known;
-        }
+    private String extractSearchKeyword(String msg) {
         String cleaned = msg.replaceAll("(tìm|mua|cho mình|giá|thẻ|bài|pokemon|có|không|\\?)", "").trim();
         return cleaned.length() >= 2 ? cleaned : msg;
     }

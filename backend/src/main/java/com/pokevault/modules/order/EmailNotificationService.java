@@ -4,6 +4,7 @@ import com.pokevault.config.AppProperties;
 import com.pokevault.modules.notification.EmailLog;
 import com.pokevault.modules.notification.EmailLogRepository;
 import com.pokevault.modules.payment.PaymentTransaction;
+import com.pokevault.modules.storefront.StorefrontConfigService;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,13 +24,16 @@ public class EmailNotificationService {
     private final JavaMailSender mailSender;
     private final AppProperties appProperties;
     private final EmailLogRepository emailLogRepository;
+    private final StorefrontConfigService storefrontConfigService;
 
     public EmailNotificationService(JavaMailSender mailSender,
                                     AppProperties appProperties,
-                                    EmailLogRepository emailLogRepository) {
+                                    EmailLogRepository emailLogRepository,
+                                    StorefrontConfigService storefrontConfigService) {
         this.mailSender = mailSender;
         this.appProperties = appProperties;
         this.emailLogRepository = emailLogRepository;
+        this.storefrontConfigService = storefrontConfigService;
     }
 
     public void sendOtpEmail(String toEmail, String purpose, String otpCode, String referenceCode, int expiryMinutes, String displayName) {
@@ -64,17 +68,18 @@ public class EmailNotificationService {
         String methodNote = viaGoogle
                 ? "Tài khoản của bạn đã được liên kết và xác thực qua Google."
                 : "Email của bạn đã được xác thực thành công qua mã OTP.";
+        String earnPct = String.format(Locale.US, "%.0f%%", storefrontConfigService.getPointEarnRate() * 100.0);
         String body = """
                 <p style="margin:0 0 12px;color:#333;font-size:14px;">Xin chào <strong>%s</strong>,</p>
                 <p style="margin:0 0 14px;color:#555;font-size:13px;line-height:1.6;">
-                  Chào mừng bạn đến với <strong>PokéVault Store</strong> — cửa hàng Pokémon TCG chính hãng. %s
+                  Chào mừng bạn đến với <strong>%s</strong> — cửa hàng Pokémon TCG chính hãng. %s
                 </p>
                 <ul style="margin:0 0 16px;padding-left:18px;color:#555;font-size:13px;line-height:1.7;">
                   <li>Điểm danh mỗi ngày để nhận PokéPoint (1 điểm = 1₫).</li>
-                  <li>Hoàn 1%% giá trị đơn hàng hoàn tất vào ví điểm thưởng.</li>
+                  <li>Hoàn %s giá trị đơn hàng hoàn tất vào ví điểm thưởng.</li>
                   <li>Đóng gói chống cong 4 lớp (Sleeve, Toploader 35pt, bìa cứng, xốp hơi).</li>
                 </ul>
-                """.formatted(escapeHtml(fullName), escapeHtml(methodNote));
+                """.formatted(escapeHtml(fullName), escapeHtml(storefrontConfigService.getStoreName()), escapeHtml(methodNote), earnPct);
         dispatchEmail(toEmail, "[PokéVault] Chào mừng thành viên mới", "WELCOME", null,
                 "Tài khoản " + fullName + " đã kích hoạt thành công.", wrapLayout("Chào mừng đến với PokéVault", body));
     }
@@ -85,8 +90,8 @@ public class EmailNotificationService {
                 <p style="margin:0 0 12px;color:#555;font-size:13px;line-height:1.6;">
                   Mật khẩu tài khoản PokéVault của bạn vừa được thay đổi thành công. Toàn bộ phiên đăng nhập trước đó đã được đăng xuất để đảm bảo an toàn.
                 </p>
-                <p style="margin:0;color:#777;font-size:12px;">Nếu bạn không thực hiện thao tác này, vui lòng liên hệ Hotline 0901 234 567 ngay lập tức.</p>
-                """.formatted(escapeHtml(fullName));
+                <p style="margin:0;color:#777;font-size:12px;">Nếu bạn không thực hiện thao tác này, vui lòng liên hệ Hotline %s ngay lập tức.</p>
+                """.formatted(escapeHtml(fullName), escapeHtml(storefrontConfigService.getHotline()));
         dispatchEmail(toEmail, "[PokéVault] Thông báo đổi mật khẩu thành công", "PASSWORD_RESET", null,
                 "Mật khẩu tài khoản đã được đặt lại thành công.", wrapLayout("Bảo mật tài khoản", body));
     }
@@ -116,9 +121,9 @@ public class EmailNotificationService {
                     """.formatted(
                     escapeHtml(order.getPaymentMethod()),
                     escapeHtml(expireStr),
-                    escapeHtml(appProperties.getVietqr().getBankId()),
-                    escapeHtml(appProperties.getVietqr().getAccountNo()),
-                    escapeHtml(appProperties.getVietqr().getAccountName()),
+                    escapeHtml(storefrontConfigService.getVietQrBankId()),
+                    escapeHtml(storefrontConfigService.getVietQrAccountNo()),
+                    escapeHtml(storefrontConfigService.getVietQrAccountName()),
                     formatVnd(order.getGrandTotal()),
                     escapeHtml(tx.getTransferContent() != null ? tx.getTransferContent() : "POKEVAULT " + order.getOrderCode())
             );
@@ -252,16 +257,23 @@ public class EmailNotificationService {
                 <div style="background:#F5F5F5;padding:24px 12px;font-family:Inter,Arial,sans-serif;">
                   <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E5E5;">
                     <div style="background:#000000;color:#FFFFFF;padding:18px 24px;">
-                      <div style="font-size:16px;font-weight:800;letter-spacing:1.5px;">POKÉVAULT</div>
+                      <div style="font-size:16px;font-weight:800;letter-spacing:1.5px;">%s</div>
                       <div style="font-size:12px;color:#CCCCCC;margin-top:4px;">%s</div>
                     </div>
                     <div style="padding:24px;">%s</div>
                     <div style="background:#FAFAFA;border-top:1px solid #EAEAEA;padding:14px 24px;font-size:11px;color:#777;text-align:center;">
-                      PokéVault Store · 01 Võ Văn Ngân, TP. Thủ Đức, TP. Hồ Chí Minh · Hotline: 0901 234 567
+                      %s · %s · Hotline: %s
                     </div>
                   </div>
                 </div>
-                """.formatted(escapeHtml(headerTitle), innerHtml);
+                """.formatted(
+                escapeHtml(storefrontConfigService.getBrandShort()),
+                escapeHtml(headerTitle),
+                innerHtml,
+                escapeHtml(storefrontConfigService.getStoreName()),
+                escapeHtml(storefrontConfigService.getStoreAddress()),
+                escapeHtml(storefrontConfigService.getHotline())
+        );
     }
 
     private String formatVnd(BigDecimal amount) {
