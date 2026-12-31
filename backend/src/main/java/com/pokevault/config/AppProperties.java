@@ -12,6 +12,7 @@ public class AppProperties {
     private Jwt jwt = new Jwt();
     private Cors cors = new Cors();
     private Business business = new Business();
+    private Google google = new Google();
     private VietQr vietqr = new VietQr();
     private TcgApi tcgApi = new TcgApi();
 
@@ -42,6 +43,9 @@ public class AppProperties {
         private int maxPointDiscountPercent = 50;
         private double pointEarnRate = 0.01;
         private boolean mailEnabled = false;
+        private String mailFrom = "no-reply@pokevault.vn";
+        private int otpExpiryMinutes = 5;
+        private int otpResendCooldownSeconds = 30;
         private boolean allowPaymentSimulate = true;
 
         public BigDecimal getCodMaxAmount() { return codMaxAmount; }
@@ -56,8 +60,22 @@ public class AppProperties {
         public void setPointEarnRate(double pointEarnRate) { this.pointEarnRate = pointEarnRate; }
         public boolean isMailEnabled() { return mailEnabled; }
         public void setMailEnabled(boolean mailEnabled) { this.mailEnabled = mailEnabled; }
+        public String getMailFrom() { return mailFrom; }
+        public void setMailFrom(String mailFrom) { this.mailFrom = mailFrom; }
+        public int getOtpExpiryMinutes() { return otpExpiryMinutes; }
+        public void setOtpExpiryMinutes(int otpExpiryMinutes) { this.otpExpiryMinutes = otpExpiryMinutes; }
+        public int getOtpResendCooldownSeconds() { return otpResendCooldownSeconds; }
+        public void setOtpResendCooldownSeconds(int otpResendCooldownSeconds) { this.otpResendCooldownSeconds = otpResendCooldownSeconds; }
         public boolean isAllowPaymentSimulate() { return allowPaymentSimulate; }
         public void setAllowPaymentSimulate(boolean allowPaymentSimulate) { this.allowPaymentSimulate = allowPaymentSimulate; }
+    }
+
+    public static class Google {
+        private String clientId = "";
+
+        public String getClientId() { return clientId; }
+        public void setClientId(String clientId) { this.clientId = clientId; }
+        public boolean isConfigured() { return clientId != null && !clientId.isBlank(); }
     }
 
     public static class VietQr {
@@ -92,6 +110,8 @@ public class AppProperties {
     public void setCors(Cors cors) { this.cors = cors; }
     public Business getBusiness() { return business; }
     public void setBusiness(Business business) { this.business = business; }
+    public Google getGoogle() { return google; }
+    public void setGoogle(Google google) { this.google = google; }
     public VietQr getVietqr() { return vietqr; }
     public void setVietqr(VietQr vietqr) { this.vietqr = vietqr; }
     public TcgApi getTcgApi() { return tcgApi; }

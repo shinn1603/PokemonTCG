@@ -479,6 +479,7 @@ public class DataSeeder implements CommandLineRunner {
         u.setPhone(phone);
         u.setRole(role);
         u.setActive(true);
+        u.setEmailVerified(true);
         u.setPointBalance(0L);
         return userRepository.save(u);
     }

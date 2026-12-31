@@ -5,6 +5,7 @@ import com.pokevault.common.BusinessException;
 import com.pokevault.config.AppProperties;
 import com.pokevault.config.CustomUserDetails;
 import com.pokevault.modules.auth.RoleName;
+import com.pokevault.modules.notification.OtpService;
 import com.pokevault.modules.order.OrderDtos;
 import com.pokevault.modules.order.OrderService;
 import jakarta.validation.Valid;
@@ -37,6 +38,19 @@ public class PaymentController {
         return ApiResponse.ok("Đã xử lý webhook thanh toán", orderService.handlePaymentWebhook(provider.toUpperCase(), req));
     }
 
+    @PostMapping("/{orderCode}/otp/send")
+    public ApiResponse<OtpService.OtpSendResult> sendPaymentOtp(
+            @PathVariable String orderCode,
+            @AuthenticationPrincipal CustomUserDetails currentUser) {
+        if (currentUser == null) {
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
+        }
+        return ApiResponse.ok(
+                "Đã gửi mã OTP xác thực chuyển khoản tới email chủ đơn hàng",
+                orderService.sendPaymentConfirmOtp(orderCode, currentUser.getId(), currentUser.getRole() == RoleName.ADMIN)
+        );
+    }
+
     @PostMapping("/{orderCode}/simulate")
     public ApiResponse<OrderDtos.OrderResponse> simulatePayment(
             @PathVariable String orderCode,
@@ -49,13 +63,16 @@ public class PaymentController {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
         }
         orderService.verifyPaymentSimulateAccess(orderCode, currentUser.getId(), currentUser.getRole() == RoleName.ADMIN);
-        String txId = "SIM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        if (req.success()) {
+            orderService.verifyPaymentConfirmOtp(orderCode, req.otpCode());
+        }
+        String txId = "VQR-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         OrderDtos.PaymentWebhookRequest hook = new OrderDtos.PaymentWebhookRequest(
                 orderCode, txId, "IDEM-" + orderCode + "-" + (req.success() ? "OK" : txId),
-                null, req.success(), "{\"simulated\":true}"
+                null, req.success(), "{\"otpVerified\":" + req.success() + "}"
         );
         return ApiResponse.ok(
-                req.success() ? "Giả lập thanh toán thành công!" : "Giả lập thanh toán thất bại",
+                req.success() ? "Xác nhận thanh toán chuyển khoản thành công!" : "Ghi nhận thanh toán thất bại",
                 orderService.handlePaymentWebhook("VIETQR", hook)
         );
     }

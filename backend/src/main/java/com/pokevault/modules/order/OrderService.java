@@ -17,6 +17,7 @@ import com.pokevault.modules.catalog.ProductVariant;
 import com.pokevault.modules.catalog.ProductVariantRepository;
 import com.pokevault.modules.inventory.InventoryService;
 import com.pokevault.modules.loyalty.LoyaltyService;
+import com.pokevault.modules.notification.OtpService;
 import com.pokevault.modules.payment.PaymentTransaction;
 import com.pokevault.modules.payment.PaymentTransactionRepository;
 import com.pokevault.modules.promotion.FlashSaleItem;
@@ -52,6 +53,7 @@ public class OrderService {
     private final PromotionService promotionService;
     private final LoyaltyService loyaltyService;
     private final EmailNotificationService emailService;
+    private final OtpService otpService;
     private final AppProperties appProperties;
 
     public OrderService(OrderRepository orderRepository,
@@ -65,6 +67,7 @@ public class OrderService {
                         PromotionService promotionService,
                         LoyaltyService loyaltyService,
                         EmailNotificationService emailService,
+                        OtpService otpService,
                         AppProperties appProperties) {
         this.orderRepository = orderRepository;
         this.paymentTxRepository = paymentTxRepository;
@@ -77,7 +80,35 @@ public class OrderService {
         this.promotionService = promotionService;
         this.loyaltyService = loyaltyService;
         this.emailService = emailService;
+        this.otpService = otpService;
         this.appProperties = appProperties;
+    }
+
+    @Transactional
+    public OtpService.OtpSendResult sendOrderConfirmOtp(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
+        return otpService.issueOtp(user.getEmail(), "ORDER_CONFIRM", null, user.getFullName(), true);
+    }
+
+    @Transactional
+    public OtpService.OtpSendResult sendPaymentConfirmOtp(String orderCode, Long userId, boolean isAdmin) {
+        Order order = orderRepository.findByOrderCode(orderCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + orderCode));
+        if (!isAdmin && !order.getUser().getId().equals(userId)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Bạn không có quyền xác thực thanh toán cho đơn hàng này");
+        }
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new BusinessException("Đơn hàng không còn ở trạng thái chờ thanh toán");
+        }
+        return otpService.issueOtp(order.getUser().getEmail(), "PAYMENT_CONFIRM", orderCode, order.getUser().getFullName(), true);
+    }
+
+    @Transactional(noRollbackFor = BusinessException.class)
+    public void verifyPaymentConfirmOtp(String orderCode, String otpCode) {
+        Order order = orderRepository.findByOrderCode(orderCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + orderCode));
+        otpService.verifyAndConsume(order.getUser().getEmail(), "PAYMENT_CONFIRM", orderCode, otpCode);
     }
 
     private record ComputedQuote(
@@ -121,6 +152,10 @@ public class OrderService {
     public OrderDtos.OrderResponse placeOrder(Long userId, OrderDtos.PlaceOrderRequest req) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
+
+        if (req.otpCode() != null && !req.otpCode().isBlank()) {
+            otpService.verifyAndConsume(user.getEmail(), "ORDER_CONFIRM", null, req.otpCode());
+        }
 
         String receiverName = req.receiverName();
         String receiverPhone = req.receiverPhone();
@@ -267,9 +302,7 @@ public class OrderService {
             cartService.removePurchasedVariants(userId, purchasedVariantIds);
         }
 
-        emailService.sendOrderStatusEmail(user.getEmail(), order.getOrderCode(),
-                "Tiếp nhận đơn hàng",
-                "Cảm ơn bạn đã đặt hàng tại PokéVault! Tổng thanh toán: " + order.getGrandTotal().longValue() + " VNĐ.");
+        emailService.sendOrderCreatedEmail(order, tx);
 
         return toResponse(order);
     }
@@ -330,9 +363,7 @@ public class OrderService {
             incrementProductSoldCount(order);
             order = orderRepository.save(order);
 
-            emailService.sendOrderStatusEmail(order.getUser().getEmail(), order.getOrderCode(),
-                    "Thanh toán thành công & Đã xác nhận đơn",
-                    "Đơn hàng " + order.getOrderCode() + " đã thanh toán thành công và đang chuyển sang khâu đóng gói chuẩn TCG 4 lớp.");
+            emailService.sendPaymentConfirmedEmail(order, provider, req.externalTxId());
         } else {
             tx.setStatus("FAILED");
             paymentTxRepository.save(tx);

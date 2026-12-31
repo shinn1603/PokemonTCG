@@ -10,6 +10,31 @@ import java.time.LocalDateTime;
 public final class AuthDtos {
     private AuthDtos() {}
 
+    public record SendOtpRequest(
+            @NotBlank(message = "Email không được để trống")
+            @Email(message = "Email không hợp lệ")
+            String email,
+            String fullName
+    ) {}
+
+    public record ResetPasswordRequest(
+            @NotBlank @Email String email,
+            @NotBlank(message = "Vui lòng nhập mã OTP 6 số") String otpCode,
+            @NotBlank @Size(min = 6, max = 100, message = "Mật khẩu mới tối thiểu 6 ký tự") String newPassword
+    ) {}
+
+    public record GoogleLoginRequest(
+            @NotBlank(message = "Thiếu Google ID Token") String idToken
+    ) {}
+
+    public record AuthConfigResponse(
+            String googleClientId,
+            boolean googleConfigured,
+            boolean mailEnabled,
+            int otpExpiryMinutes,
+            int otpResendCooldownSeconds
+    ) {}
+
     public record RegisterRequest(
             @NotBlank(message = "Email không được để trống")
             @Email(message = "Email không hợp lệ")
@@ -20,7 +45,9 @@ public final class AuthDtos {
             @NotBlank(message = "Họ tên không được để trống")
             String fullName,
             @Pattern(regexp = "^$|^(03|05|07|08|09)[0-9]{8}$", message = "Số điện thoại Việt Nam phải gồm 10 chữ số hợp lệ")
-            String phone
+            String phone,
+            @NotBlank(message = "Vui lòng nhập mã OTP xác thực email")
+            String otpCode
     ) {}
 
     public record LoginRequest(
@@ -67,12 +94,15 @@ public final class AuthDtos {
             String avatarUrl,
             RoleName role,
             Long pointBalance,
+            Boolean emailVerified,
+            String oauthProvider,
             LocalDateTime createdAt
     ) {
         public static UserProfileResponse from(User u) {
             return new UserProfileResponse(
                     u.getId(), u.getEmail(), u.getFullName(), u.getPhone(),
-                    u.getAvatarUrl(), u.getRole(), u.getPointBalance(), u.getCreatedAt()
+                    u.getAvatarUrl(), u.getRole(), u.getPointBalance(),
+                    u.getEmailVerified(), u.getOauthProvider(), u.getCreatedAt()
             );
         }
     }

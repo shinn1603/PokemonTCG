@@ -26,6 +26,39 @@ export interface UserProfile {
   avatarUrl?: string;
   role: RoleName;
   pointBalance: number;
+  emailVerified?: boolean;
+  oauthProvider?: string;
+  createdAt: string;
+}
+
+export interface AuthConfig {
+  googleClientId: string;
+  googleConfigured: boolean;
+  mailEnabled: boolean;
+  otpExpiryMinutes: number;
+  otpResendCooldownSeconds: number;
+}
+
+export interface OtpSendResult {
+  email: string;
+  purpose: string;
+  referenceCode?: string;
+  expiresInSeconds: number;
+  cooldownSeconds: number;
+  mailEnabled: boolean;
+  devOtpCode?: string | null;
+}
+
+export interface EmailLogItem {
+  id: number;
+  recipientEmail: string;
+  subject: string;
+  mailType: string;
+  referenceCode?: string;
+  plainSummary?: string;
+  htmlContent: string;
+  deliveryStatus: string;
+  errorMessage?: string;
   createdAt: string;
 }
 

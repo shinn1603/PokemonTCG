@@ -1,8 +1,10 @@
 package com.pokevault.modules.order;
 
 import com.pokevault.common.ApiResponse;
+import com.pokevault.common.BusinessException;
 import com.pokevault.config.CustomUserDetails;
 import com.pokevault.modules.auth.RoleName;
+import com.pokevault.modules.notification.OtpService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -31,10 +33,18 @@ public class OrderController {
         return ApiResponse.ok(orderService.previewCheckout(user.getId(), req));
     }
 
+    @PostMapping("/otp/send")
+    public ApiResponse<OtpService.OtpSendResult> sendOrderOtp(@AuthenticationPrincipal CustomUserDetails user) {
+        return ApiResponse.ok("Đã gửi mã OTP xác thực đặt hàng tới email của bạn", orderService.sendOrderConfirmOtp(user.getId()));
+    }
+
     @PostMapping
     public ApiResponse<OrderDtos.OrderResponse> placeOrder(
             @AuthenticationPrincipal CustomUserDetails user,
             @Valid @RequestBody OrderDtos.PlaceOrderRequest req) {
+        if (req.otpCode() == null || req.otpCode().isBlank()) {
+            throw new BusinessException("Vui lòng nhập mã OTP 6 số xác thực đặt hàng");
+        }
         return ApiResponse.ok("Đặt hàng thành công", orderService.placeOrder(user.getId(), req));
     }
 

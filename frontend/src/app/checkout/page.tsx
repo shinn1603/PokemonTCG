@@ -2,9 +2,9 @@
 
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
-import { QrCode, CheckCircle2, XCircle, AlertCircle, X } from "lucide-react";
+import { QrCode, CheckCircle2, XCircle, AlertCircle, X, ShieldCheck, Mail } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { Address, CheckoutPreview, OrderRecord, Voucher } from "@/lib/types";
+import { Address, CheckoutPreview, OrderRecord, OtpSendResult, Voucher } from "@/lib/types";
 import { formatDateTime, formatNumber, formatVnd, ORDER_STATUS_META, VIETNAM_PROVINCES } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 
@@ -41,6 +41,24 @@ export default function CheckoutPage() {
   const [customerNote, setCustomerNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // Order Confirmation OTP modal state
+  const [orderOtpOpen, setOrderOtpOpen] = useState(false);
+  const [orderOtpCode, setOrderOtpCode] = useState("");
+  const [orderOtpCooldown, setOrderOtpCooldown] = useState(0);
+  const [orderOtpDevHint, setOrderOtpDevHint] = useState<string | null>(null);
+  const [orderOtpMailLive, setOrderOtpMailLive] = useState(false);
+  const [sendingOrderOtp, setSendingOrderOtp] = useState(false);
+  const [orderOtpError, setOrderOtpError] = useState<string | null>(null);
+  const [pendingAddressFull, setPendingAddressFull] = useState<string | null>(null);
+
+  // Transfer Payment Confirmation OTP state (post-order VietQR screen)
+  const [payOtpCode, setPayOtpCode] = useState("");
+  const [payOtpSent, setPayOtpSent] = useState(false);
+  const [payOtpCooldown, setPayOtpCooldown] = useState(0);
+  const [payOtpDevHint, setPayOtpDevHint] = useState<string | null>(null);
+  const [sendingPayOtp, setSendingPayOtp] = useState(false);
+  const [confirmingPay, setConfirmingPay] = useState(false);
+
   const directItemsRef = useRef<DirectItem[] | null>(null);
   directItemsRef.current = directItems;
   const createdOrderRef = useRef<OrderRecord | null>(null);
@@ -50,6 +68,18 @@ export default function CheckoutPage() {
   useEffect(() => {
     document.title = "Thanh toán | PokéVault Store";
   }, []);
+
+  useEffect(() => {
+    if (orderOtpCooldown <= 0) return;
+    const t = setInterval(() => setOrderOtpCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [orderOtpCooldown]);
+
+  useEffect(() => {
+    if (payOtpCooldown <= 0) return;
+    const t = setInterval(() => setPayOtpCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [payOtpCooldown]);
 
   const loadPreview = useCallback(async (
     prov: string,
@@ -176,7 +206,31 @@ export default function CheckoutPage() {
     loadPreview(activeProvince, shippingMethod, voucherCode, shippingVoucherCode, pointsToUse, null);
   };
 
-  const placeOrder = async () => {
+  const sendOrderOtp = async () => {
+    setOrderOtpError(null);
+    setSendingOrderOtp(true);
+    try {
+      const res = await apiFetch<OtpSendResult>("/api/v1/orders/otp/send", { method: "POST" });
+      setOrderOtpCooldown(res.data.cooldownSeconds || 30);
+      setOrderOtpDevHint(res.data.devOtpCode || null);
+      setOrderOtpMailLive(Boolean(res.data.mailEnabled));
+      toast(
+        res.data.mailEnabled
+          ? `Đã gửi mã OTP đặt hàng tới ${res.data.email}.`
+          : `Đã tạo mã OTP xác thực đặt hàng cho ${res.data.email}.`
+      );
+      return true;
+    } catch (e: unknown) {
+      const msg = (e as Error).message;
+      setOrderOtpError(msg);
+      toast(msg, "error");
+      return false;
+    } finally {
+      setSendingOrderOtp(false);
+    }
+  };
+
+  const initiateOrderWithOtp = async () => {
     setAddressError(null);
     let assembledAddress: string | null = null;
     if (selectedAddressId === "NEW") {
@@ -195,6 +249,22 @@ export default function CheckoutPage() {
       assembledAddress = `${streetAddress.trim()}, ${ward.trim()}, ${district.trim()}, ${province}`;
     }
 
+    setPendingAddressFull(assembledAddress);
+    setOrderOtpCode("");
+    setOrderOtpError(null);
+    setOrderOtpOpen(true);
+    if (orderOtpCooldown === 0) {
+      await sendOrderOtp();
+    }
+  };
+
+  const confirmPlaceOrderWithOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^[0-9]{6}$/.test(orderOtpCode.trim())) {
+      setOrderOtpError("Vui lòng nhập đủ 6 chữ số mã OTP.");
+      return;
+    }
+    setOrderOtpError(null);
     setSubmitting(true);
     try {
       const body = {
@@ -203,13 +273,14 @@ export default function CheckoutPage() {
         receiverName: selectedAddressId === "NEW" ? receiverName.trim() : null,
         receiverPhone: selectedAddressId === "NEW" ? receiverPhone.trim() : null,
         shippingProvince: selectedAddressId === "NEW" ? province : null,
-        shippingAddressFull: assembledAddress,
+        shippingAddressFull: pendingAddressFull,
         customerNote,
         paymentMethod,
         shippingMethod,
         voucherCode: preview?.appliedVoucherCode || null,
         shippingVoucherCode: preview?.appliedShippingVoucherCode || null,
-        pointsToUse: preview?.pointsApplied || 0
+        pointsToUse: preview?.pointsApplied || 0,
+        otpCode: orderOtpCode.trim()
       };
       const res = await apiFetch<OrderRecord>("/api/v1/orders", {
         method: "POST",
@@ -217,29 +288,60 @@ export default function CheckoutPage() {
       });
       sessionStorage.removeItem("pv_checkout_direct_items");
       setDirectItems(null);
+      setOrderOtpOpen(false);
+      setOrderOtpCode("");
       createdOrderRef.current = res.data;
       setCreatedOrder(res.data);
       await refreshCart();
       await refreshUser();
-      toast("Đã tạo đơn hàng #" + res.data.orderCode);
+      toast("Đã tạo đơn hàng #" + res.data.orderCode + " và gửi email xác nhận.");
     } catch (e: unknown) {
-      toast((e as Error).message, "error");
+      const msg = (e as Error).message;
+      setOrderOtpError(msg);
+      toast(msg, "error");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const sendTransferOtp = async () => {
+    if (!createdOrder) return;
+    setSendingPayOtp(true);
+    try {
+      const res = await apiFetch<OtpSendResult>(`/api/v1/payments/${createdOrder.orderCode}/otp/send`, { method: "POST" });
+      setPayOtpSent(true);
+      setPayOtpCooldown(res.data.cooldownSeconds || 30);
+      setPayOtpDevHint(res.data.devOtpCode || null);
+      toast(
+        res.data.mailEnabled
+          ? `Đã gửi mã OTP xác nhận chuyển khoản tới ${res.data.email}.`
+          : `Đã tạo mã OTP xác nhận chuyển khoản cho đơn #${createdOrder.orderCode}.`
+      );
+    } catch (e: unknown) {
+      toast((e as Error).message, "error");
+    } finally {
+      setSendingPayOtp(false);
+    }
+  };
+
   const simulatePayment = async (success: boolean) => {
     if (!createdOrder) return;
+    if (success && !/^[0-9]{6}$/.test(payOtpCode.trim())) {
+      toast("Vui lòng nhập đủ 6 chữ số OTP xác nhận chuyển khoản.", "error");
+      return;
+    }
+    setConfirmingPay(true);
     try {
       const res = await apiFetch<OrderRecord>(`/api/v1/payments/${createdOrder.orderCode}/simulate`, {
         method: "POST",
-        body: JSON.stringify({ success })
+        body: JSON.stringify({ success, otpCode: success ? payOtpCode.trim() : null })
       });
       setCreatedOrder(res.data);
       toast(res.message, success ? "success" : "error");
     } catch (e: unknown) {
       toast((e as Error).message, "error");
+    } finally {
+      setConfirmingPay(false);
     }
   };
 
@@ -308,18 +410,50 @@ export default function CheckoutPage() {
                 <div>Số tiền: <strong className="text-black text-sm">{formatVnd(createdOrder.grandTotal)}</strong></div>
                 <div>Nội dung: <code className="bg-white border border-neutral-300 px-2 py-0.5 font-semibold text-black">{createdOrder.paymentInfo.transferContent}</code></div>
 
-                <div className="pt-3 border-t border-neutral-200 space-y-2">
-                  <div className="text-[11px] text-neutral-500">Mô phỏng phản hồi thanh toán:</div>
+                <div className="pt-3 border-t border-neutral-200 space-y-2.5">
+                  <div className="text-[11px] font-semibold text-black flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5" /> Xác thực OTP sau khi chuyển khoản:
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      maxLength={6}
+                      inputMode="numeric"
+                      value={payOtpCode}
+                      onChange={(e) => setPayOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="Mã OTP 6 số"
+                      className="flex-1 px-2.5 py-1.5 border border-neutral-300 bg-white font-mono tracking-widest text-black"
+                    />
+                    <button
+                      type="button"
+                      disabled={sendingPayOtp || payOtpCooldown > 0}
+                      onClick={sendTransferOtp}
+                      className="px-3 py-1.5 border border-black bg-white hover:bg-black hover:text-white text-black font-medium disabled:opacity-45 cursor-pointer shrink-0"
+                    >
+                      {sendingPayOtp ? "Đang gửi..." : payOtpCooldown > 0 ? `${payOtpCooldown}s` : payOtpSent ? "Gửi lại" : "Gửi OTP"}
+                    </button>
+                  </div>
+                  {payOtpDevHint && (
+                    <div className="p-2 bg-white border border-neutral-200 text-[11px] flex items-center justify-between">
+                      <span>OTP chuyển khoản: <strong className="font-mono text-black">{payOtpDevHint}</strong></span>
+                      <button type="button" onClick={() => setPayOtpCode(payOtpDevHint)} className="underline text-black font-medium cursor-pointer">
+                        Điền nhanh
+                      </button>
+                    </div>
+                  )}
                   <div className="flex gap-2">
                     <button
+                      type="button"
+                      disabled={confirmingPay}
                       onClick={() => simulatePayment(true)}
-                      className="flex-1 py-2 bg-black hover:bg-neutral-800 text-white font-medium cursor-pointer"
+                      className="flex-1 py-2 bg-black hover:bg-neutral-800 text-white font-medium disabled:opacity-50 cursor-pointer"
                     >
-                      Đã thanh toán
+                      {confirmingPay ? "Đang xác nhận..." : "Xác nhận đã chuyển khoản"}
                     </button>
                     <button
+                      type="button"
+                      disabled={confirmingPay}
                       onClick={() => simulatePayment(false)}
-                      className="flex-1 py-2 border border-neutral-300 bg-white hover:border-black text-black font-medium cursor-pointer"
+                      className="px-3 py-2 border border-neutral-300 bg-white hover:border-black text-black font-medium cursor-pointer"
                     >
                       Thất bại
                     </button>
@@ -750,13 +884,89 @@ export default function CheckoutPage() {
 
           <button
             disabled={submitting || !preview || preview.items.length === 0}
-            onClick={placeOrder}
+            onClick={initiateOrderWithOtp}
             className="w-full py-3.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide disabled:bg-neutral-300 cursor-pointer disabled:cursor-not-allowed"
           >
-            {submitting ? "Đang xử lý..." : "Đặt hàng"}
+            {submitting ? "Đang xử lý..." : "Đặt hàng (Xác thực OTP)"}
           </button>
         </div>
       </div>
+
+      {/* Order Confirmation OTP Modal */}
+      {orderOtpOpen && (
+        <div className="animate-fade-in fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <form onSubmit={confirmPlaceOrderWithOtp} className="animate-modal-in bg-white border border-neutral-200 max-w-md w-full p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-neutral-200 pb-3">
+              <h3 className="font-semibold text-base text-black flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4" /> Xác thực OTP đặt hàng
+              </h3>
+              <button type="button" onClick={() => setOrderOtpOpen(false)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-neutral-600 leading-relaxed">
+              Mã xác thực 6 chữ số đã được gửi tới email <strong className="text-black">{user.email}</strong> để xác nhận đơn hàng trị giá{" "}
+              <strong className="text-black">{formatVnd(preview?.grandTotal)}</strong>.
+            </p>
+
+            {orderOtpError && (
+              <div className="p-2.5 border border-red-200 bg-red-50 text-red-700 flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {orderOtpError}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  required
+                  maxLength={6}
+                  inputMode="numeric"
+                  autoFocus
+                  value={orderOtpCode}
+                  onChange={(e) => setOrderOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="Nhập 6 số OTP"
+                  className="flex-1 px-3 py-2.5 border border-neutral-300 bg-white focus:border-black font-mono text-sm tracking-[0.25em]"
+                />
+                <button
+                  type="button"
+                  disabled={sendingOrderOtp || orderOtpCooldown > 0}
+                  onClick={sendOrderOtp}
+                  className="px-3.5 py-2 border border-black bg-white hover:bg-black hover:text-white text-black font-medium disabled:opacity-45 cursor-pointer shrink-0"
+                >
+                  {sendingOrderOtp ? "Đang gửi..." : orderOtpCooldown > 0 ? `Gửi lại (${orderOtpCooldown}s)` : "Gửi lại OTP"}
+                </button>
+              </div>
+              {orderOtpDevHint && !orderOtpMailLive && (
+                <div className="p-2.5 bg-[#FAFAFA] border border-neutral-200 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-neutral-600">
+                    <Mail className="w-3.5 h-3.5 text-black" />
+                    Mã OTP cục bộ: <strong className="font-mono text-black text-xs tracking-widest">{orderOtpDevHint}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOrderOtpCode(orderOtpDevHint)}
+                    className="underline text-black font-medium cursor-pointer"
+                  >
+                    Điền nhanh
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setOrderOtpOpen(false)} className="px-4 py-2 border border-neutral-300 cursor-pointer">
+                Hủy
+              </button>
+              <button
+                disabled={submitting}
+                className="px-5 py-2 bg-black hover:bg-neutral-800 text-white font-medium uppercase disabled:opacity-50 cursor-pointer"
+              >
+                {submitting ? "Đang đặt hàng..." : "Xác nhận & Đặt hàng"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

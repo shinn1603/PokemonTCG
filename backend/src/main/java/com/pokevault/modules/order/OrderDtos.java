@@ -85,7 +85,8 @@ public final class OrderDtos {
             String shippingCarrier,
             String voucherCode,
             String shippingVoucherCode,
-            Long pointsToUse
+            Long pointsToUse,
+            String otpCode
     ) {}
 
     public record CancelOrderRequest(@NotBlank(message = "Vui lòng nhập lý do hủy đơn") String reason) {}
@@ -191,5 +192,5 @@ public final class OrderDtos {
             String rawPayload
     ) {}
 
-    public record SimulatePaymentRequest(boolean success) {}
+    public record SimulatePaymentRequest(boolean success, String otpCode) {}
 }

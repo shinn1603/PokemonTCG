@@ -5,6 +5,8 @@ import com.pokevault.common.ResourceNotFoundException;
 import com.pokevault.config.AppProperties;
 import com.pokevault.config.CustomUserDetails;
 import com.pokevault.config.JwtService;
+import com.pokevault.modules.notification.OtpService;
+import com.pokevault.modules.order.EmailNotificationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -26,6 +28,9 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final AppProperties appProperties;
+    private final OtpService otpService;
+    private final EmailNotificationService emailService;
+    private final GoogleAuthService googleAuthService;
 
     public AuthService(UserRepository userRepository,
                        RefreshTokenRepository refreshTokenRepository,
@@ -33,7 +38,10 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        AuthenticationManager authenticationManager,
                        JwtService jwtService,
-                       AppProperties appProperties) {
+                       AppProperties appProperties,
+                       OtpService otpService,
+                       EmailNotificationService emailService,
+                       GoogleAuthService googleAuthService) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.addressRepository = addressRepository;
@@ -41,22 +49,118 @@ public class AuthService {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.appProperties = appProperties;
+        this.otpService = otpService;
+        this.emailService = emailService;
+        this.googleAuthService = googleAuthService;
+    }
+
+    public AuthDtos.AuthConfigResponse getAuthConfig() {
+        return new AuthDtos.AuthConfigResponse(
+                appProperties.getGoogle().getClientId(),
+                appProperties.getGoogle().isConfigured(),
+                appProperties.getBusiness().isMailEnabled(),
+                appProperties.getBusiness().getOtpExpiryMinutes(),
+                appProperties.getBusiness().getOtpResendCooldownSeconds()
+        );
+    }
+
+    @Transactional
+    public OtpService.OtpSendResult sendRegisterOtp(AuthDtos.SendOtpRequest req) {
+        String email = req.email().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "Email đã được đăng ký trong hệ thống");
+        }
+        return otpService.issueOtp(email, "REGISTER", null, req.fullName(), true);
+    }
+
+    @Transactional
+    public OtpService.OtpSendResult sendForgotPasswordOtp(AuthDtos.SendOtpRequest req) {
+        String email = req.email().trim().toLowerCase();
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản với email này"));
+        if (!Boolean.TRUE.equals(user.getActive())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Tài khoản đang bị khóa");
+        }
+        return otpService.issueOtp(email, "RESET_PASSWORD", null, user.getFullName(), true);
+    }
+
+    @Transactional
+    public void resetPassword(AuthDtos.ResetPasswordRequest req) {
+        String email = req.email().trim().toLowerCase();
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản"));
+        otpService.verifyAndConsume(email, "RESET_PASSWORD", null, req.otpCode());
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        user.setEmailVerified(true);
+        userRepository.save(user);
+        refreshTokenRepository.deleteByUserId(user.getId());
+        emailService.sendPasswordResetSuccessEmail(user.getEmail(), user.getFullName());
     }
 
     @Transactional
     public AuthDtos.AuthResponse register(AuthDtos.RegisterRequest req) {
-        if (userRepository.existsByEmailIgnoreCase(req.email().trim())) {
+        String email = req.email().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new BusinessException(HttpStatus.CONFLICT, "Email đã được đăng ký trong hệ thống");
         }
+        otpService.verifyAndConsume(email, "REGISTER", null, req.otpCode());
+
         User user = new User();
-        user.setEmail(req.email().trim().toLowerCase());
+        user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         user.setFullName(req.fullName().trim());
         user.setPhone(req.phone());
         user.setRole(RoleName.CUSTOMER);
         user.setPointBalance(0L);
         user.setActive(true);
+        user.setEmailVerified(true);
         user = userRepository.save(user);
+        emailService.sendWelcomeEmail(user.getEmail(), user.getFullName(), false);
+        return issueTokens(user);
+    }
+
+    @Transactional
+    public AuthDtos.AuthResponse googleLogin(AuthDtos.GoogleLoginRequest req) {
+        GoogleAuthService.GoogleUserInfo info = googleAuthService.verifyIdToken(req.idToken());
+        boolean[] isNew = {false};
+        User user = userRepository.findByEmailIgnoreCase(info.email())
+                .orElseGet(() -> {
+                    isNew[0] = true;
+                    User u = new User();
+                    u.setEmail(info.email());
+                    u.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+                    u.setFullName(info.fullName());
+                    u.setAvatarUrl(info.avatarUrl());
+                    u.setOauthProvider("GOOGLE");
+                    u.setOauthId(info.sub());
+                    u.setRole(RoleName.CUSTOMER);
+                    u.setActive(true);
+                    u.setEmailVerified(true);
+                    return userRepository.save(u);
+                });
+        if (!Boolean.TRUE.equals(user.getActive())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Tài khoản đang bị khóa");
+        }
+        boolean changed = false;
+        if (!Boolean.TRUE.equals(user.getEmailVerified())) {
+            user.setEmailVerified(true);
+            changed = true;
+        }
+        if ((user.getAvatarUrl() == null || user.getAvatarUrl().isBlank()) && info.avatarUrl() != null) {
+            user.setAvatarUrl(info.avatarUrl());
+            changed = true;
+        }
+        if (user.getOauthProvider() == null) {
+            user.setOauthProvider("GOOGLE");
+            user.setOauthId(info.sub());
+            changed = true;
+        }
+        if (changed) {
+            user = userRepository.save(user);
+        }
+        if (isNew[0]) {
+            emailService.sendWelcomeEmail(user.getEmail(), user.getFullName(), true);
+        }
         return issueTokens(user);
     }
 
@@ -75,8 +179,10 @@ public class AuthService {
 
     @Transactional
     public AuthDtos.AuthResponse oauthLogin(AuthDtos.OAuthLoginRequest req) {
+        boolean[] isNew = {false};
         User user = userRepository.findByEmailIgnoreCase(req.email().trim())
                 .orElseGet(() -> {
+                    isNew[0] = true;
                     User u = new User();
                     u.setEmail(req.email().trim().toLowerCase());
                     u.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
@@ -86,10 +192,14 @@ public class AuthService {
                     u.setOauthId(req.oauthId() != null ? req.oauthId() : UUID.randomUUID().toString());
                     u.setRole(RoleName.CUSTOMER);
                     u.setActive(true);
+                    u.setEmailVerified(true);
                     return userRepository.save(u);
                 });
         if (!Boolean.TRUE.equals(user.getActive())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "Tài khoản đang bị khóa");
+        }
+        if (isNew[0]) {
+            emailService.sendWelcomeEmail(user.getEmail(), user.getFullName(), true);
         }
         return issueTokens(user);
     }

@@ -18,6 +18,9 @@ import com.pokevault.modules.catalog.ProductVariantRepository;
 import com.pokevault.modules.inventory.InventoryLog;
 import com.pokevault.modules.inventory.InventoryLogRepository;
 import com.pokevault.modules.loyalty.LoyaltyService;
+import com.pokevault.modules.notification.EmailLog;
+import com.pokevault.modules.notification.EmailLogRepository;
+import com.pokevault.modules.notification.OtpService;
 import com.pokevault.modules.order.Order;
 import com.pokevault.modules.order.OrderDtos;
 import com.pokevault.modules.order.OrderRepository;
@@ -56,6 +59,8 @@ class BusinessRulesIntegrationTest {
     @Autowired private InventoryLogRepository inventoryLogRepository;
     @Autowired private PromotionService promotionService;
     @Autowired private CartService cartService;
+    @Autowired private OtpService otpService;
+    @Autowired private EmailLogRepository emailLogRepository;
 
     @Test
     void testOversellProtectionOnRarePsa10Slab() {
@@ -449,9 +454,57 @@ class BusinessRulesIntegrationTest {
         assertEquals(4, rev.rating());
     }
 
+    @Test
+    void testOtpFlowsAndHtmlEmailLogsAcrossRegisterResetOrderAndPayment() {
+        String email = "otpflow-" + UUID.randomUUID().toString().substring(0, 6) + "@test.vn";
+
+        // 1. Register rejects wrong OTP, succeeds with valid OTP, logs OTP & WELCOME emails
+        OtpService.OtpSendResult regOtp = authService.sendRegisterOtp(new AuthDtos.SendOtpRequest(email, "OTP Tester"));
+        assertNotNull(regOtp.devOtpCode());
+        assertThrows(BusinessException.class, () ->
+                authService.register(new AuthDtos.RegisterRequest(email, "Secret123!", "OTP Tester", "0909123456", "000000")));
+
+        AuthDtos.AuthResponse registered = authService.register(
+                new AuthDtos.RegisterRequest(email, "Secret123!", "OTP Tester", "0909123456", regOtp.devOtpCode()));
+        assertTrue(Boolean.TRUE.equals(registered.user().emailVerified()));
+        Long uid = registered.user().id();
+
+        // 2. Forgot / Reset Password via OTP
+        OtpService.OtpSendResult resetOtp = authService.sendForgotPasswordOtp(new AuthDtos.SendOtpRequest(email, null));
+        assertNotNull(resetOtp.devOtpCode());
+        assertThrows(BusinessException.class, () ->
+                authService.resetPassword(new AuthDtos.ResetPasswordRequest(email, "999999", "NewPass123!")));
+        assertDoesNotThrow(() ->
+                authService.resetPassword(new AuthDtos.ResetPasswordRequest(email, resetOtp.devOtpCode(), "NewPass123!")));
+        assertDoesNotThrow(() -> authService.login(new AuthDtos.LoginRequest(email, "NewPass123!")));
+
+        // 3. Order Confirmation OTP + HTML order email
+        ProductVariant sleeves = variantRepository.findBySku("ACC-DS-MATTE-CLR").orElseThrow();
+        OtpService.OtpSendResult orderOtp = orderService.sendOrderConfirmOtp(uid);
+        assertThrows(BusinessException.class, () -> orderService.placeOrder(uid,
+                directOrderReqWithOtp(sleeves.getId(), 1, "VIETQR", "111111")));
+        OrderDtos.OrderResponse ord = orderService.placeOrder(uid,
+                directOrderReqWithOtp(sleeves.getId(), 1, "VIETQR", orderOtp.devOtpCode()));
+        assertEquals(OrderStatus.PENDING_PAYMENT, ord.status());
+
+        // 4. Payment Transfer Confirmation OTP bound to orderCode
+        OtpService.OtpSendResult payOtp = orderService.sendPaymentConfirmOtp(ord.orderCode(), uid, false);
+        assertThrows(BusinessException.class, () -> orderService.verifyPaymentConfirmOtp(ord.orderCode(), "222222"));
+        assertDoesNotThrow(() -> orderService.verifyPaymentConfirmOtp(ord.orderCode(), payOtp.devOtpCode()));
+
+        // Verify transactional HTML email logs were recorded
+        List<EmailLog> logs = emailLogRepository.findTop50ByRecipientEmailIgnoreCaseOrderByCreatedAtDesc(email);
+        assertTrue(logs.stream().anyMatch(l -> "OTP".equals(l.getMailType())));
+        assertTrue(logs.stream().anyMatch(l -> "WELCOME".equals(l.getMailType())));
+        assertTrue(logs.stream().anyMatch(l -> "PASSWORD_RESET".equals(l.getMailType())));
+        assertTrue(logs.stream().anyMatch(l -> "ORDER_CREATED".equals(l.getMailType())));
+    }
+
     private User registerFreshCustomer(String prefix) {
         String email = prefix + "-" + UUID.randomUUID().toString().substring(0, 6) + "@test.vn";
-        AuthDtos.AuthResponse res = authService.register(new AuthDtos.RegisterRequest(email, "Secret123!", "Test " + prefix, "0909123456"));
+        OtpService.OtpSendResult otp = otpService.issueOtp(email, "REGISTER", null, "Test " + prefix, false);
+        AuthDtos.AuthResponse res = authService.register(
+                new AuthDtos.RegisterRequest(email, "Secret123!", "Test " + prefix, "0909123456", otp.devOtpCode()));
         return userRepository.findById(res.user().id()).orElseThrow();
     }
 
@@ -470,7 +523,27 @@ class BusinessRulesIntegrationTest {
                 "GHN",
                 voucher,
                 shipVoucher,
-                points
+                points,
+                null
+        );
+    }
+
+    private OrderDtos.PlaceOrderRequest directOrderReqWithOtp(Long variantId, int qty, String payMethod, String otpCode) {
+        return new OrderDtos.PlaceOrderRequest(
+                List.of(new OrderDtos.DirectItemInput(variantId, qty)),
+                null,
+                "Nguyễn Văn Test",
+                "0909123456",
+                "TP. Hồ Chí Minh",
+                "01 Võ Văn Ngân, Linh Chiểu, TP. Thủ Đức, TP. Hồ Chí Minh",
+                "Giao giờ hành chính",
+                payMethod,
+                "STANDARD",
+                "GHN",
+                null,
+                null,
+                0L,
+                otpCode
         );
     }
 }

@@ -171,6 +171,21 @@ export const ACTOR_LABEL: Record<string, string> = {
   AUTO_EXPIRE: "Tự động hết hạn"
 };
 
+export const EMAIL_TYPE_LABEL: Record<string, string> = {
+  OTP: "Mã xác thực OTP",
+  WELCOME: "Chào mừng thành viên",
+  PASSWORD_RESET: "Đặt lại mật khẩu",
+  ORDER_CREATED: "Xác nhận đơn hàng",
+  PAYMENT_CONFIRMED: "Biên nhận thanh toán",
+  ORDER_STATUS: "Cập nhật đơn hàng"
+};
+
+export const EMAIL_STATUS_LABEL: Record<string, string> = {
+  SENT_SMTP: "Đã gửi SMTP",
+  SIMULATED: "Lưu hộp thư hệ thống",
+  FAILED: "Gửi SMTP thất bại"
+};
+
 export function formatVariantSummary(raw?: string | null): string {
   if (!raw) return "Tiêu chuẩn";
   const normalized = raw.replace(/\s*•\s*/g, " · ").trim();

@@ -1,0 +1,28 @@
+# Sao chép file này thành "backend/application-mysql-local.yml" (đã được .gitignore loại trừ)
+# để cấu hình mật khẩu MySQL, Gmail SMTP gửi email thật và Google OAuth Client ID thật.
+
+spring:
+  datasource:
+    username: root
+    password: YOUR_MYSQL_PASSWORD
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: your-store-email@gmail.com
+    password: YOUR_16_CHAR_GMAIL_APP_PASSWORD
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+app:
+  business:
+    # Đổi sang true sau khi điền Gmail App Password để gửi email & OTP thật ra hộp thư
+    mail-enabled: false
+    mail-from: your-store-email@gmail.com
+  google:
+    # Lấy từ Google Cloud Console -> APIs & Services -> Credentials -> OAuth 2.0 Client ID (Web)
+    # Authorized JavaScript origins: http://localhost:3000
+    client-id: ""
