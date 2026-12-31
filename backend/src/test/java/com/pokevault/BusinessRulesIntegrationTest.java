@@ -194,7 +194,17 @@ class BusinessRulesIntegrationTest {
     void testFlashSaleMaxPerUserEnforced() {
         User u = registerFreshCustomer("flash");
         ProductVariant zapdos = variantRepository.findBySku("SV151-202-EN-NM").orElseThrow(); // Flash Sale maxPerUser = 1
-        // Try buying 2 in 1 order -> must fail
+        // 1. Cart must block adding 2 directly AND block incrementing from 1 to 2
+        assertThrows(BusinessException.class, () -> cartService.addItem(u.getId(), new CartService.AddCartItemRequest(zapdos.getId(), 2)));
+        CartService.CartResponse added = cartService.addItem(u.getId(), new CartService.AddCartItemRequest(zapdos.getId(), 1));
+        Long itemId = added.items().get(0).id();
+        assertEquals(1, added.items().get(0).maxAllowedQty());
+        assertThrows(BusinessException.class, () -> cartService.updateItem(u.getId(), itemId, new CartService.UpdateCartItemRequest(2)));
+        // 2. Preview checkout & placeOrder must also block buying 2 in 1 order
+        assertThrows(BusinessException.class, () -> orderService.previewCheckout(u.getId(),
+                new OrderDtos.CheckoutPreviewRequest(
+                        List.of(new OrderDtos.DirectItemInput(zapdos.getId(), 2)),
+                        "TP. Hồ Chí Minh", "STANDARD", null, null, 0L)));
         assertThrows(BusinessException.class, () -> orderService.placeOrder(u.getId(),
                 directOrderReq(zapdos.getId(), 2, "VIETQR", null, null, 0L)));
     }
@@ -539,6 +549,64 @@ class BusinessRulesIntegrationTest {
                     "weekly_checkin_rewards", "100,100,200,200,300,300,1000"
             ));
         }
+    }
+
+    @Test
+    void testStrictCommerceControlsSecurityPaymentExpiryAndReturnPointsRollback() {
+        // 1. OAuth demo callback MUST block admin takeover & existing password accounts
+        assertThrows(BusinessException.class, () -> authService.oauthLogin(
+                new AuthDtos.OAuthLoginRequest("GOOGLE", "admin@pokevault.vn", "Attacker", null, "fake-sub")));
+        assertThrows(BusinessException.class, () -> authService.oauthLogin(
+                new AuthDtos.OAuthLoginRequest("GOOGLE", "trainer@pokevault.vn", "Attacker", null, "fake-sub")));
+
+        // 2. Promotion validations: percentage > 100 and flash sale price >= base price MUST fail
+        assertThrows(BusinessException.class, () -> promotionService.createVoucher(new PromotionService.CreateVoucherRequest(
+                "BADPCT999", "Bad", null, "PERCENTAGE", "ALL", null,
+                BigDecimal.valueOf(150), null, BigDecimal.ZERO, 10, 1,
+                LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1))));
+
+        ProductVariant sleeves = variantRepository.findBySku("ACC-DS-MATTE-CLR").orElseThrow();
+        assertThrows(BusinessException.class, () -> promotionService.createFlashSale(new PromotionService.CreateFlashSaleRequest(
+                "Bad Flash", null, LocalDateTime.now(), LocalDateTime.now().plusHours(2),
+                List.of(new PromotionService.CreateFlashSaleItemReq(sleeves.getId(), sleeves.getPrice().add(BigDecimal.valueOf(10000)), 5, 1)))));
+
+        // 3. Unpaid online order CANNOT be manually confirmed by staff & expired payment webhook auto-cancels
+        User u = registerFreshCustomer("strictbiz");
+        loyaltyService.creditPoints(u.getId(), 50_000L, "ADMIN_ADJUST", "TEST", "INIT", "Cấp điểm test");
+
+        OrderDtos.OrderResponse ord = orderService.placeOrder(u.getId(),
+                directOrderReq(sleeves.getId(), 1, "VIETQR", null, null, 20_000L));
+        assertThrows(BusinessException.class, () -> orderService.confirmOrder(ord.id(), "admin@pokevault.vn"));
+
+        // Force expire paymentExpiresAt and verify late webhook is rejected & order auto-cancelled
+        Order entity = orderRepository.findById(ord.id()).orElseThrow();
+        entity.setPaymentExpiresAt(LocalDateTime.now().minusMinutes(2));
+        orderRepository.saveAndFlush(entity);
+
+        assertThrows(BusinessException.class, () -> orderService.handlePaymentWebhook("VIETQR",
+                new OrderDtos.PaymentWebhookRequest(ord.orderCode(), "LATE-TX", "IDEM-LATE-" + ord.orderCode(),
+                        ord.grandTotal(), true, "{}")));
+        assertEquals(OrderStatus.CANCELLED, orderRepository.findById(ord.id()).orElseThrow().getStatus());
+        assertEquals(50_000L, loyaltyService.getBalance(u.getId()), "Spent points must be restored on expiry cancel");
+
+        // 4. Return REFUND on order that spent PokéPoints must restore spent points AND refund grandTotal
+        OrderDtos.OrderResponse ord2 = orderService.placeOrder(u.getId(),
+                directOrderReq(sleeves.getId(), 1, "VIETQR", null, null, 20_000L));
+        assertEquals(30_000L, loyaltyService.getBalance(u.getId()));
+        orderService.handlePaymentWebhook("VIETQR",
+                new OrderDtos.PaymentWebhookRequest(ord2.orderCode(), "PAY-RET-PTS", "IDEM-RP-" + ord2.orderCode(),
+                        ord2.grandTotal(), true, "{}"));
+        orderService.packOrder(ord2.id(), new OrderDtos.PackingChecklistRequest(true, true, true, true, true, null, "OK"), "warehouse@pokevault.vn");
+        orderService.shipOrder(ord2.id(), new OrderDtos.ShipOrderRequest("GHN", "GHN-RP-01", null), "warehouse@pokevault.vn");
+        orderService.markDelivered(ord2.id(), "warehouse@pokevault.vn");
+
+        AftersalesService.ReturnRequestResponse rr = aftersalesService.submitReturnRequest(u.getId(),
+                new AftersalesService.CreateReturnRequest(ord2.id(), "WRONG_ITEM", "Giao sai loại",
+                        List.of("https://drive.google.com/video"), "BANK_TRANSFER", "MB", "123456789", "TEST USER"));
+        aftersalesService.processReturnRequest(rr.id(),
+                new AftersalesService.ProcessReturnRequest("REFUND", "Đã hoàn tiền ngân hàng", "BANK-REF-001", true),
+                "cskh@pokevault.vn");
+        assertEquals(50_000L, loyaltyService.getBalance(u.getId()), "Spent PokéPoints must be rolled back even when grandTotal is refunded via bank transfer");
     }
 
     private User registerFreshCustomer(String prefix) {

@@ -110,6 +110,7 @@ export const POINT_TX_LABEL: Record<string, string> = {
   EARN_REVIEW: "Thưởng đánh giá sản phẩm",
   EARN_REFUND: "Hoàn tiền vào ví điểm",
   REFUND_CANCEL: "Hoàn lại điểm do hủy đơn",
+  ROLLBACK_ORDER: "Hoàn lại điểm do hủy / đổi trả đơn",
   SPEND_ORDER: "Dùng điểm giảm giá đơn",
   ADMIN_ADJUST: "Điều chỉnh từ hệ thống"
 };
@@ -136,10 +137,12 @@ export const FLASH_SALE_STATUS_LABEL: Record<string, string> = {
 export const INVENTORY_CHANGE_LABEL: Record<string, string> = {
   RESTOCK: "Nhập kho",
   ADJUST: "Điều chỉnh kho",
+  MANUAL_ADJUST: "Điều chỉnh giảm kho",
   RESERVE: "Giữ chỗ đơn",
   RELEASE: "Nhả giữ chỗ",
   COMMIT: "Xuất bán",
   SALE_DEDUCT: "Xuất bán trực tiếp",
+  DIRECT_SALE: "Xuất bán trực tiếp (COD)",
   CANCEL_RESTOCK: "Nhập kho do hủy đơn",
   RETURN_RESTOCK: "Nhập kho hàng hoàn"
 };

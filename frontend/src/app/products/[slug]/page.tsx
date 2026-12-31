@@ -193,6 +193,14 @@ export default function ProductDetailPage() {
     selectedVariant?.flashSalePrice != null &&
     selectedVariant.flashSalePrice < selectedVariant.price &&
     (!selectedVariant.flashSaleEndTime || new Date(selectedVariant.flashSaleEndTime).getTime() > nowMs);
+  const flashMaxQty = isFlashSale && selectedVariant
+    ? Math.min(
+        maxStock,
+        selectedVariant.flashSaleRemainingQuota ?? maxStock,
+        selectedVariant.flashSaleMaxPerUser ?? maxStock
+      )
+    : maxStock;
+  const maxSelectableQty = Math.max(0, flashMaxQty);
 
   const effectivePrice = isFlashSale ? selectedVariant!.flashSalePrice! : selectedVariant?.price;
   const strikePrice = isFlashSale
@@ -430,28 +438,34 @@ export default function ProductDetailPage() {
                 <input
                   type="number"
                   min={1}
-                  max={Math.max(1, maxStock)}
+                  max={Math.max(1, maxSelectableQty)}
                   disabled={outOfStock}
                   value={qty}
                   onChange={(e) => {
                     const n = parseInt(e.target.value, 10);
                     if (Number.isNaN(n)) return;
-                    setQty(Math.min(Math.max(1, maxStock), Math.max(1, n)));
+                    setQty(Math.min(Math.max(1, maxSelectableQty), Math.max(1, n)));
                   }}
                   aria-label="Số lượng mua"
                   className="w-12 h-9 text-center text-sm font-medium text-black border-x border-neutral-200 focus:outline-none"
                 />
                 <button
                   type="button"
-                  disabled={outOfStock || qty >= maxStock}
-                  onClick={() => setQty((q) => Math.min(maxStock, q + 1))}
+                  disabled={outOfStock || qty >= maxSelectableQty}
+                  onClick={() => setQty((q) => Math.min(maxSelectableQty, q + 1))}
                   className="w-9 h-9 text-sm hover:bg-neutral-100 disabled:text-neutral-300 disabled:hover:bg-white cursor-pointer disabled:cursor-not-allowed"
                   aria-label="Tăng số lượng"
                 >
                   +
                 </button>
               </div>
-              {!outOfStock && <span className="text-[11px] text-neutral-500">Tối đa {maxStock}</span>}
+              {!outOfStock && (
+                <span className="text-[11px] text-neutral-500">
+                  {isFlashSale
+                    ? `Tối đa ${maxSelectableQty} suất Flash Sale / khách (kho còn ${maxStock})`
+                    : `Tối đa ${maxStock}`}
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

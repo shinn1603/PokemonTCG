@@ -35,6 +35,7 @@ export default function CartPage() {
 
   const selectedQty = selectedItems.reduce((sum, i) => sum + i.quantity, 0);
   const selectedSubtotal = selectedItems.reduce((sum, i) => sum + Number(i.lineTotal || 0), 0);
+  const hasInvalidSelected = selectedItems.some((i) => i.stockWarning);
   const allSelected = Boolean(cart && cart.items.length > 0 && selectedIds.length === cart.items.length);
 
   const toggleAll = () => {
@@ -166,15 +167,6 @@ export default function CartPage() {
                   />
                   Chọn tất cả ({selectedIds.length}/{cart.items.length})
                 </label>
-                {cart.hasMixedPreorderAndInStock && (
-                  <button
-                    type="button"
-                    onClick={selectInStockOnly}
-                    className="text-neutral-600 hover:text-black underline cursor-pointer"
-                  >
-                    Chỉ chọn hàng có sẵn
-                  </button>
-                )}
               </div>
               <button
                 type="button"
@@ -188,8 +180,9 @@ export default function CartPage() {
             <div className="divide-y divide-neutral-200 border-b border-neutral-200">
               {cart.items.map((item) => {
                 const checked = selectedIds.includes(item.id);
+                const maxQty = item.maxAllowedQty ?? item.availableStock;
                 const atMin = item.quantity <= 1;
-                const atMax = item.quantity >= item.availableStock;
+                const atMax = item.quantity >= maxQty;
                 return (
                   <div key={item.id} className="py-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                     {/* Top/Left: Checkbox + Thumbnail + Product Info */}
@@ -215,7 +208,7 @@ export default function CartPage() {
                           )}
                           {item.flashSaleActive && (
                             <span className="px-1.5 py-0.5 border border-black text-black text-[10px] font-medium">
-                              Flash Sale
+                              Flash Sale{item.flashSaleMaxPerUser ? ` · tối đa ${item.flashSaleMaxPerUser}/khách` : ""}
                             </span>
                           )}
                         </div>
@@ -231,7 +224,9 @@ export default function CartPage() {
                         </div>
                         {item.stockWarning && (
                           <div className="text-[11px] text-red-700 mt-1">
-                            Kho hiện chỉ còn {item.availableStock} sản phẩm.
+                            {item.flashSaleActive && maxQty < item.availableStock
+                              ? `Vượt giới hạn suất Flash Sale (tối đa ${maxQty} suất/tài khoản). Vui lòng giảm số lượng.`
+                              : `Kho hiện chỉ còn ${maxQty} sản phẩm khả dụng.`}
                           </div>
                         )}
                       </div>
@@ -243,7 +238,7 @@ export default function CartPage() {
                         <button
                           type="button"
                           disabled={atMin}
-                          onClick={() => updateQty(item.id, item.quantity - 1, item.availableStock)}
+                          onClick={() => updateQty(item.id, item.quantity - 1, maxQty)}
                           className="w-8 h-8 hover:bg-neutral-100 text-xs cursor-pointer disabled:text-neutral-300 disabled:hover:bg-white disabled:cursor-not-allowed"
                           aria-label="Giảm số lượng"
                         >
@@ -253,7 +248,7 @@ export default function CartPage() {
                         <button
                           type="button"
                           disabled={atMax}
-                          onClick={() => updateQty(item.id, item.quantity + 1, item.availableStock)}
+                          onClick={() => updateQty(item.id, item.quantity + 1, maxQty)}
                           className="w-8 h-8 hover:bg-neutral-100 text-xs cursor-pointer disabled:text-neutral-300 disabled:hover:bg-white disabled:cursor-not-allowed"
                           aria-label="Tăng số lượng"
                         >
@@ -289,11 +284,11 @@ export default function CartPage() {
             </p>
             <button
               type="button"
-              disabled={selectedItems.length === 0}
+              disabled={selectedItems.length === 0 || hasInvalidSelected}
               onClick={proceedToCheckout}
               className="w-full py-3 bg-black hover:bg-neutral-800 text-white text-xs font-medium uppercase tracking-wide flex items-center justify-center gap-2 disabled:bg-neutral-300 cursor-pointer disabled:cursor-not-allowed"
             >
-              {allSelected ? "Thanh toán" : `Thanh toán (${selectedItems.length} món)`} <ArrowRight className="w-4 h-4" />
+              {allSelected ? "Thanh toán" : `Thanh toán (${selectedQty} sản phẩm)`} <ArrowRight className="w-4 h-4" />
             </button>
             <Link href="/products" className="block text-center text-xs text-neutral-600 hover:text-black underline underline-offset-4">
               Tiếp tục mua sắm

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { ShippingZone, StorePolicy, StoreSettingItem, SupportFaq } from "@/lib/types";
-import { formatVnd } from "@/lib/format";
+import { formatVnd, PRODUCT_TYPE_LABEL } from "@/lib/format";
 import { useApp } from "@/context/AppContext";
 import SlidingTabs from "@/components/SlidingTabs";
 
@@ -478,7 +478,13 @@ export default function SettingsTab() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <p className="text-neutral-500">
-              Cấu hình câu hỏi gợi ý và kịch bản trả lời tự động cho hộp thoại Tra cứu nhanh.
+              Cấu hình câu hỏi gợi ý &amp; trả lời tự động. Hỗ trợ biến:{" "}
+              <code className="bg-[#FAFAFA] px-1 border">{`{storeName}`}</code>,{" "}
+              <code className="bg-[#FAFAFA] px-1 border">{`{codMaxAmount}`}</code>,{" "}
+              <code className="bg-[#FAFAFA] px-1 border">{`{reservationMinutes}`}</code>,{" "}
+              <code className="bg-[#FAFAFA] px-1 border">{`{returnWindowDays}`}</code>,{" "}
+              <code className="bg-[#FAFAFA] px-1 border">{`{hotline}`}</code>,{" "}
+              <code className="bg-[#FAFAFA] px-1 border">{`{contactEmail}`}</code>.
             </p>
             <button type="button" onClick={openNewFaq} className="px-3.5 py-2 bg-black text-white font-medium inline-flex items-center gap-1 cursor-pointer">
               <Plus className="w-3.5 h-3.5" /> Thêm câu hỏi FAQ
@@ -494,7 +500,9 @@ export default function SettingsTab() {
                       <span className="px-2 py-0.5 border border-black text-[10px]">Nút gợi ý nhanh</span>
                     )}
                     {f.relatedProductType && (
-                      <span className="px-2 py-0.5 bg-[#FAFAFA] border border-neutral-300 text-[10px]">Gợi ý SP: {f.relatedProductType}</span>
+                      <span className="px-2 py-0.5 bg-[#FAFAFA] border border-neutral-300 text-[10px]">
+                        Gợi ý SP: {PRODUCT_TYPE_LABEL[f.relatedProductType] || f.relatedProductType}
+                      </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2">

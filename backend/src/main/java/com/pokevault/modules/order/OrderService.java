@@ -310,7 +310,7 @@ public class OrderService {
         return toResponse(order);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public OrderDtos.OrderResponse handlePaymentWebhook(String provider, OrderDtos.PaymentWebhookRequest req) {
         // Idempotency check
         Optional<PaymentTransaction> existingByIdem = paymentTxRepository.findByIdempotencyKey(req.idempotencyKey());
@@ -339,6 +339,15 @@ public class OrderService {
 
         if (order.getStatus() == OrderStatus.CANCELLED) {
             throw new BusinessException("Đơn hàng đã bị hủy hoặc quá hạn giữ chỗ, không thể xác nhận thanh toán");
+        }
+
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new BusinessException("Đơn hàng không ở trạng thái chờ thanh toán trực tuyến");
+        }
+
+        if (req.success() && order.getPaymentExpiresAt() != null && order.getPaymentExpiresAt().isBefore(LocalDateTime.now())) {
+            performCancelOrder(order, "Tự động hủy do quá thời hạn thanh toán " + storefrontConfigService.getReservationMinutes() + " phút", "SYSTEM_EXPIRY");
+            throw new BusinessException("Đơn hàng đã quá thời hạn giữ chỗ thanh toán và đã tự động hủy");
         }
 
         tx.setExternalTxId(req.externalTxId());
@@ -404,6 +413,9 @@ public class OrderService {
     public OrderDtos.OrderResponse confirmOrder(Long orderId, String actor) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng"));
+        if (order.getStatus() == OrderStatus.PENDING_PAYMENT) {
+            throw new BusinessException("Đơn hàng thanh toán trực tuyến chưa được thanh toán, không thể xác nhận thủ công khi chưa nhận tiền");
+        }
         transition(order, OrderStatus.CONFIRMED, "Cửa hàng đã xác nhận đơn hàng và đủ tồn kho", actor);
         order.setConfirmedAt(LocalDateTime.now());
         incrementProductSoldCount(order);
@@ -495,6 +507,18 @@ public class OrderService {
         }
     }
 
+    @Scheduled(fixedDelay = 300000)
+    @Transactional
+    public void autoCompleteDeliveredOrders() {
+        int windowDays = storefrontConfigService.getReturnWindowDays();
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(windowDays);
+        List<Order> dueOrders = orderRepository.findByStatusAndDeliveredAtBefore(OrderStatus.DELIVERED, cutoff);
+        for (Order order : dueOrders) {
+            log.info("Auto-completing delivered order {} after {} days", order.getOrderCode(), windowDays);
+            completeOrder(order.getId(), null, "SYSTEM_AUTO_COMPLETE");
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<OrderDtos.OrderResponse> listCustomerOrders(Long userId) {
         return orderRepository.findByUserIdOrderByCreatedAtDesc(userId).stream().map(this::toResponse).toList();
@@ -522,6 +546,13 @@ public class OrderService {
                 ? orderRepository.findByStatusOrderByCreatedAtDesc(status)
                 : orderRepository.findAllByOrderByCreatedAtDesc();
         return list.stream().map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public String getOrderPaymentMethod(String orderCode) {
+        return orderRepository.findByOrderCode(orderCode)
+                .map(Order::getPaymentMethod)
+                .orElse("VIETQR");
     }
 
     @Transactional(readOnly = true)
@@ -565,7 +596,7 @@ public class OrderService {
         if (!releasedRes) {
             for (OrderItem oi : order.getItems()) {
                 inventoryService.restoreStock(order.getOrderCode(), oi.getVariantId(), oi.getQuantity(),
-                        "RESTOCK", "Hoàn tồn kho do hủy đơn " + order.getOrderCode(), actor);
+                        "CANCEL_RESTOCK", "Hoàn tồn kho do hủy đơn " + order.getOrderCode(), actor);
             }
         }
 
@@ -605,10 +636,18 @@ public class OrderService {
         LocalDate latestRelease = null;
 
         if (directItems != null && !directItems.isEmpty()) {
+            Map<Long, Integer> mergedQty = new LinkedHashMap<>();
             for (OrderDtos.DirectItemInput di : directItems) {
-                ProductVariant v = variantRepository.findById(di.variantId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm #" + di.variantId()));
-                appendLine(v, di.quantity(), pricedLines, previews);
+                if (di.quantity() == null || di.quantity() < 1) {
+                    throw new BusinessException("Số lượng sản phẩm phải từ 1 trở lên");
+                }
+                mergedQty.merge(di.variantId(), di.quantity(), Integer::sum);
+            }
+            for (Map.Entry<Long, Integer> entry : mergedQty.entrySet()) {
+                ProductVariant v = variantRepository.findById(entry.getKey())
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm #" + entry.getKey()));
+                validateVariantOrderable(v);
+                appendLine(v, entry.getValue(), pricedLines, previews);
             }
         } else {
             Cart cart = cartService.getOrCreateCart(userId);
@@ -616,7 +655,26 @@ public class OrderService {
                 throw new BusinessException("Giỏ hàng đang trống");
             }
             for (CartItem ci : cart.getItems()) {
+                validateVariantOrderable(ci.getVariant());
                 appendLine(ci.getVariant(), ci.getQuantity(), pricedLines, previews);
+            }
+        }
+
+        for (PromotionService.PricedLineItem line : pricedLines) {
+            if (line.flashSaleItemId() != null) {
+                Optional<FlashSaleItem> fsOpt = promotionService.findActiveFlashSaleForVariant(line.variant().getId());
+                if (fsOpt.isPresent()) {
+                    FlashSaleItem fs = fsOpt.get();
+                    long bought = orderRepository.sumUserBoughtFlashSaleQty(userId, fs.getId());
+                    if (bought + line.quantity() > fs.getMaxPerUser()) {
+                        throw new BusinessException("Mỗi tài khoản chỉ được mua tối đa " + fs.getMaxPerUser()
+                                + " suất Flash Sale cho sản phẩm " + line.variant().getProduct().getName());
+                    }
+                    if (line.quantity() > fs.getRemainingQuota()) {
+                        throw new BusinessException("Số suất Flash Sale không đủ cho " + line.variant().getProduct().getName()
+                                + " (còn lại: " + fs.getRemainingQuota() + " suất)");
+                    }
+                }
             }
         }
 
@@ -669,7 +727,8 @@ public class OrderService {
         if (hasPreorder) {
             codDisabledReason = "Đơn hàng Pre-order Set mới yêu cầu thanh toán trực tuyến để giữ suất";
         } else if (grandTotal.compareTo(codLimit) > 0) {
-            codDisabledReason = "Đơn hàng giá trị cao trên " + codLimit.longValue() + "đ không hỗ trợ COD để đảm bảo an toàn thẻ hiếm";
+            String formattedLimit = String.format(Locale.forLanguageTag("vi-VN"), "%,d₫", codLimit.longValue());
+            codDisabledReason = "Đơn hàng giá trị cao trên " + formattedLimit + " không hỗ trợ COD để đảm bảo an toàn thẻ hiếm";
         }
 
         return new ComputedQuote(
@@ -678,6 +737,12 @@ public class OrderService {
                 appliedPoints, pointDiscount, grandTotal, codAllowed, codDisabledReason,
                 hasPreorder, hasPreorder && hasInStock, latestRelease, userBalance
         );
+    }
+
+    private void validateVariantOrderable(ProductVariant v) {
+        if (!Boolean.TRUE.equals(v.getActive()) || !Boolean.TRUE.equals(v.getProduct().getActive())) {
+            throw new BusinessException("Sản phẩm " + v.getProduct().getName() + " (" + v.getSku() + ") hiện đã ngừng kinh doanh");
+        }
     }
 
     private void appendLine(ProductVariant v, int qty,

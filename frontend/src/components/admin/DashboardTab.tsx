@@ -35,13 +35,14 @@ export default function DashboardTab({
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="border border-neutral-200 p-5 bg-white">
-          <div className="text-xs text-neutral-500">Tổng doanh thu</div>
+          <div className="text-xs text-neutral-500">Doanh thu ghi nhận</div>
           <div className="text-2xl font-bold text-black mt-1">{formatVnd(stats.totalRevenue)}</div>
+          <div className="text-[11px] text-neutral-500 mt-0.5">Tính trên đơn đã xác nhận / thanh toán</div>
         </div>
         <div className="border border-neutral-200 p-5 bg-white">
           <div className="text-xs text-neutral-500">Tổng số đơn</div>
           <div className="text-2xl font-bold text-black mt-1">{stats.totalOrders}</div>
-          <div className="text-[11px] text-neutral-500 mt-0.5">{stats.totalCustomers} tài khoản · {stats.totalProducts} sản phẩm</div>
+          <div className="text-[11px] text-neutral-500 mt-0.5">{stats.totalCustomers} khách hàng · {stats.totalProducts} sản phẩm đang bán</div>
         </div>
         <div className="border border-neutral-200 p-5 bg-white">
           <div className="text-xs text-neutral-500">Giá trị đơn trung bình</div>
@@ -148,7 +149,10 @@ export default function DashboardTab({
         </div>
 
         <div className="border border-neutral-200 p-5 bg-white">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-black mb-4">Sản phẩm bán chạy</h3>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-black">Sản phẩm bán chạy</h3>
+            <span className="text-[11px] text-neutral-500">Lũy kế toàn kỳ</span>
+          </div>
           <div className="divide-y divide-neutral-200 text-xs">
             {stats.topSellingProducts.map((p) => (
               <div key={p.id} className="py-2.5 flex justify-between gap-3">

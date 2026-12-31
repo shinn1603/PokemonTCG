@@ -7,6 +7,7 @@ import com.pokevault.modules.auth.UserRepository;
 import com.pokevault.modules.catalog.Product;
 import com.pokevault.modules.catalog.ProductVariant;
 import com.pokevault.modules.catalog.ProductVariantRepository;
+import com.pokevault.modules.order.OrderRepository;
 import com.pokevault.modules.promotion.FlashSaleItem;
 import com.pokevault.modules.promotion.PromotionService;
 import jakarta.validation.constraints.Min;
@@ -27,15 +28,18 @@ public class CartService {
     private final UserRepository userRepository;
     private final ProductVariantRepository variantRepository;
     private final PromotionService promotionService;
+    private final OrderRepository orderRepository;
 
     public CartService(CartRepository cartRepository,
                        UserRepository userRepository,
                        ProductVariantRepository variantRepository,
-                       PromotionService promotionService) {
+                       PromotionService promotionService,
+                       OrderRepository orderRepository) {
         this.cartRepository = cartRepository;
         this.userRepository = userRepository;
         this.variantRepository = variantRepository;
         this.promotionService = promotionService;
+        this.orderRepository = orderRepository;
     }
 
     public record AddCartItemRequest(@NotNull Long variantId, @NotNull @Min(1) Integer quantity) {}
@@ -54,6 +58,8 @@ public class CartService {
             LocalDate expectedReleaseDate,
             Integer quantity,
             Integer availableStock,
+            Integer maxAllowedQty,
+            Integer flashSaleMaxPerUser,
             BigDecimal regularPrice,
             BigDecimal effectivePrice,
             boolean flashSaleActive,
@@ -93,6 +99,7 @@ public class CartService {
         if (newQty > variant.getAvailableStock()) {
             throw new BusinessException("Số lượng vượt quá tồn kho hiện có (" + variant.getAvailableStock() + ")");
         }
+        enforceFlashSaleCartLimit(userId, variant.getId(), newQty);
 
         if (existingOpt.isPresent()) {
             existingOpt.get().setQuantity(newQty);
@@ -114,9 +121,13 @@ public class CartService {
                 .filter(i -> i.getId().equals(itemId))
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm trong giỏ hàng"));
+        if (!Boolean.TRUE.equals(item.getVariant().getActive()) || !Boolean.TRUE.equals(item.getVariant().getProduct().getActive())) {
+            throw new BusinessException("Sản phẩm hiện đã ngừng kinh doanh, vui lòng xóa khỏi giỏ hàng");
+        }
         if (req.quantity() > item.getVariant().getAvailableStock()) {
             throw new BusinessException("Số lượng vượt quá tồn kho hiện có (" + item.getVariant().getAvailableStock() + ")");
         }
+        enforceFlashSaleCartLimit(userId, item.getVariant().getId(), req.quantity());
         item.setQuantity(req.quantity());
         cartRepository.save(cart);
         return mapCart(cart);
@@ -180,12 +191,23 @@ public class CartService {
             subtotal = subtotal.add(lineTotal);
             totalQty += ci.getQuantity();
 
+            boolean inactive = !Boolean.TRUE.equals(v.getActive()) || !Boolean.TRUE.equals(p.getActive());
+            int maxAllowed = inactive ? 0 : v.getAvailableStock();
+            Integer fsMaxPerUser = null;
+            if (!inactive && fsOpt.isPresent()) {
+                FlashSaleItem fs = fsOpt.get();
+                fsMaxPerUser = fs.getMaxPerUser();
+                long alreadyBought = orderRepository.sumUserBoughtFlashSaleQty(cart.getUser().getId(), fs.getId());
+                long userRemaining = Math.max(0L, Math.min(fs.getRemainingQuota(), fs.getMaxPerUser() - alreadyBought));
+                maxAllowed = (int) Math.min(maxAllowed, userRemaining);
+            }
             responses.add(new CartItemResponse(
                     ci.getId(), v.getId(), p.getId(), p.getSlug(), p.getName(), p.getBaseImageUrl(),
                     v.getSku(), v.buildSummaryLabel(), p.getPreorder(), p.getExpectedReleaseDate(),
-                    ci.getQuantity(), v.getAvailableStock(), v.getPrice(), effectivePrice,
+                    ci.getQuantity(), inactive ? 0 : v.getAvailableStock(), maxAllowed, fsMaxPerUser,
+                    v.getPrice(), effectivePrice,
                     fsOpt.isPresent(), fsOpt.map(FlashSaleItem::getId).orElse(null),
-                    lineTotal, ci.getQuantity() > v.getAvailableStock()
+                    lineTotal, inactive || ci.getQuantity() > maxAllowed
             ));
         }
 
@@ -195,5 +217,17 @@ public class CartService {
                 : (hasPreorder ? "Đơn hàng có sản phẩm Pre-order sẽ được giao theo ngày phát hành dự kiến của Set." : null);
 
         return new CartResponse(responses, totalQty, subtotal, hasPreorder, mixed, notice);
+    }
+
+    private void enforceFlashSaleCartLimit(Long userId, Long variantId, int targetQty) {
+        promotionService.findActiveFlashSaleForVariant(variantId).ifPresent(fs -> {
+            long alreadyBought = orderRepository.sumUserBoughtFlashSaleQty(userId, fs.getId());
+            long maxForUser = Math.max(0L, Math.min(fs.getRemainingQuota(), fs.getMaxPerUser() - alreadyBought));
+            if (targetQty > maxForUser) {
+                throw new BusinessException(
+                        "Sản phẩm Flash Sale chỉ cho phép mua tối đa " + fs.getMaxPerUser()
+                                + " suất/tài khoản (còn được mua: " + maxForUser + " suất)");
+            }
+        });
     }
 }

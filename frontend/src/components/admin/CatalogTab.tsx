@@ -680,8 +680,10 @@ export default function CatalogTab({ products, onReload, warehouseOnly = false, 
                     <td className="py-2.5 px-3 whitespace-nowrap font-medium text-neutral-800">
                       {INVENTORY_CHANGE_LABEL[l.changeType] || l.changeType}
                     </td>
-                    <td className={`py-2.5 px-3 text-right font-semibold ${l.quantityDelta > 0 ? "text-emerald-700" : l.quantityDelta < 0 ? "text-red-700" : "text-neutral-500"}`}>
-                      {l.quantityDelta > 0 ? "+" : ""}{l.quantityDelta}
+                    <td className={`py-2.5 px-3 text-right font-semibold whitespace-nowrap ${l.quantityDelta > 0 ? "text-emerald-700" : l.quantityDelta < 0 ? "text-red-700" : "text-neutral-500"}`}>
+                      {l.changeType === "COMMIT" && l.quantityDelta === 0
+                        ? "0 (chốt giữ chỗ)"
+                        : `${l.quantityDelta > 0 ? "+" : ""}${l.quantityDelta}`}
                     </td>
                     <td className="py-2.5 px-3 text-neutral-700">{l.note || "—"}</td>
                     <td className="py-2.5 px-3 text-neutral-500">{(l.createdBy && ACTOR_LABEL[l.createdBy]) || l.createdBy || "—"}</td>

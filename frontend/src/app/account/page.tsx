@@ -87,6 +87,7 @@ export default function AccountPage() {
   const reservationMins = storeConfig?.reservationMinutes ?? 15;
   const revBasePts = storeConfig?.reviewBasePoints ?? 300;
   const revImgPts = storeConfig?.reviewImageBonusPoints ?? 300;
+  const revVideoPts = storeConfig?.reviewVideoBonusPoints ?? 300;
   const [tab, setTab] = useState<AccountTabId>("orders");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [savedVouchers, setSavedVouchers] = useState<Voucher[]>([]);
@@ -141,7 +142,7 @@ export default function AccountPage() {
   });
 
   const [reviewItem, setReviewItem] = useState<{ orderItemId: number; productName: string } | null>(null);
-  const [revForm, setRevForm] = useState({ rating: 5, content: "", imageUrl: "" });
+  const [revForm, setRevForm] = useState({ rating: 5, content: "", imageUrl: "", videoUrl: "" });
 
   const [payOrder, setPayOrder] = useState<OrderRecord | null>(null);
   const [simulatingPay, setSimulatingPay] = useState(false);
@@ -545,12 +546,13 @@ export default function AccountPage() {
           orderItemId: reviewItem.orderItemId,
           rating: revForm.rating,
           content: revForm.content,
-          imageUrls: revForm.imageUrl.trim() ? [revForm.imageUrl.trim()] : []
+          imageUrls: revForm.imageUrl.trim() ? [revForm.imageUrl.trim()] : [],
+          videoUrl: revForm.videoUrl.trim() || null
         })
       });
       toast(res.message);
       setReviewItem(null);
-      setRevForm({ rating: 5, content: "", imageUrl: "" });
+      setRevForm({ rating: 5, content: "", imageUrl: "", videoUrl: "" });
       await loadAll();
       await refreshUser();
     } catch (err: unknown) {
@@ -1407,7 +1409,7 @@ export default function AccountPage() {
               <button type="button" onClick={() => setReviewItem(null)} className="text-neutral-400 hover:text-black cursor-pointer" aria-label="Đóng"><X className="w-4 h-4" /></button>
             </div>
             <p className="text-neutral-600 bg-[#FAFAFA] border border-neutral-200 p-2.5">
-              Đánh giá văn bản nhận +{formatNumber(revBasePts)} điểm, đính kèm hình ảnh nhận thêm +{formatNumber(revImgPts)} điểm.
+              Đánh giá văn bản nhận +{formatNumber(revBasePts)} điểm, đính kèm hình ảnh +{formatNumber(revImgPts)} điểm, đính kèm video +{formatNumber(revVideoPts)} điểm (tối đa {formatNumber(revBasePts + revImgPts + revVideoPts)} điểm).
             </p>
             <select value={revForm.rating} onChange={(e) => setRevForm({ ...revForm, rating: Number(e.target.value) })} className="w-full px-3 py-2 border border-neutral-300 bg-white">
               <option value={5}>5 sao</option>
@@ -1418,6 +1420,7 @@ export default function AccountPage() {
             </select>
             <textarea required minLength={10} rows={3} placeholder="Nhận xét về sản phẩm và đóng gói (tối thiểu 10 ký tự)..." value={revForm.content} onChange={(e) => setRevForm({ ...revForm, content: e.target.value })} className="w-full p-3 border border-neutral-300 bg-white" />
             <input placeholder={`Liên kết hình ảnh (tùy chọn, +${formatNumber(revImgPts)} điểm)`} value={revForm.imageUrl} onChange={(e) => setRevForm({ ...revForm, imageUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
+            <input placeholder={`Liên kết video mở hộp (tùy chọn, +${formatNumber(revVideoPts)} điểm)`} value={revForm.videoUrl} onChange={(e) => setRevForm({ ...revForm, videoUrl: e.target.value })} className="w-full px-3 py-2 border border-neutral-300 bg-white" />
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setReviewItem(null)} className="px-4 py-2 border border-neutral-300 cursor-pointer">Đóng</button>
               <button className="px-4 py-2 bg-black text-white font-medium cursor-pointer">Gửi đánh giá</button>

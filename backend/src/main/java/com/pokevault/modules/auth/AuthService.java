@@ -20,6 +20,7 @@ import java.util.UUID;
 
 @Service
 public class AuthService {
+    private static final String VN_PHONE_REGEX = "^(03|05|07|08|09)[0-9]{8}$";
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
@@ -103,13 +104,17 @@ public class AuthService {
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new BusinessException(HttpStatus.CONFLICT, "Email đã được đăng ký trong hệ thống");
         }
+        String phone = req.phone() != null ? req.phone().trim() : null;
+        if (phone != null && !phone.isEmpty() && !phone.matches(VN_PHONE_REGEX)) {
+            throw new BusinessException("Số điện thoại Việt Nam không hợp lệ (10 chữ số, đầu 03/05/07/08/09)");
+        }
         otpService.verifyAndConsume(email, "REGISTER", null, req.otpCode());
 
         User user = new User();
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         user.setFullName(req.fullName().trim());
-        user.setPhone(req.phone());
+        user.setPhone(phone != null && !phone.isEmpty() ? phone : null);
         user.setRole(RoleName.CUSTOMER);
         user.setPointBalance(0L);
         user.setActive(true);
@@ -179,12 +184,28 @@ public class AuthService {
 
     @Transactional
     public AuthDtos.AuthResponse oauthLogin(AuthDtos.OAuthLoginRequest req) {
+        if (appProperties.getGoogle().isConfigured()) {
+            throw new BusinessException(HttpStatus.FORBIDDEN,
+                    "Hệ thống đã bật Google OAuth 2.0 chính thức, vui lòng đăng nhập bằng nút Google");
+        }
+        String normalizedEmail = req.email().trim().toLowerCase();
         boolean[] isNew = {false};
-        User user = userRepository.findByEmailIgnoreCase(req.email().trim())
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .map(existing -> {
+                    if (existing.getRole() != RoleName.CUSTOMER) {
+                        throw new BusinessException(HttpStatus.FORBIDDEN,
+                                "Không thể đăng nhập tài khoản quản trị/nhân viên qua luồng OAuth mô phỏng");
+                    }
+                    if (!"GOOGLE".equalsIgnoreCase(existing.getOauthProvider())) {
+                        throw new BusinessException(HttpStatus.CONFLICT,
+                                "Email này đã đăng ký bằng mật khẩu. Vui lòng đăng nhập bằng email và mật khẩu");
+                    }
+                    return existing;
+                })
                 .orElseGet(() -> {
                     isNew[0] = true;
                     User u = new User();
-                    u.setEmail(req.email().trim().toLowerCase());
+                    u.setEmail(normalizedEmail);
                     u.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
                     u.setFullName(req.fullName().trim());
                     u.setAvatarUrl(req.avatarUrl());
@@ -213,6 +234,11 @@ public class AuthService {
             refreshTokenRepository.save(rt);
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "Refresh token đã hết hạn");
         }
+        if (!Boolean.TRUE.equals(rt.getUser().getActive())) {
+            rt.setRevoked(true);
+            refreshTokenRepository.save(rt);
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Tài khoản đang bị khóa");
+        }
         rt.setRevoked(true);
         refreshTokenRepository.save(rt);
         return issueTokens(rt.getUser());
@@ -231,8 +257,12 @@ public class AuthService {
     @Transactional
     public AuthDtos.UserProfileResponse updateProfile(Long userId, AuthDtos.UpdateProfileRequest req) {
         User user = getUserEntity(userId);
+        String phone = req.phone() != null ? req.phone().trim() : null;
+        if (phone != null && !phone.isEmpty() && !phone.matches(VN_PHONE_REGEX)) {
+            throw new BusinessException("Số điện thoại Việt Nam không hợp lệ (10 chữ số, đầu 03/05/07/08/09)");
+        }
         user.setFullName(req.fullName().trim());
-        user.setPhone(req.phone());
+        user.setPhone(phone != null && !phone.isEmpty() ? phone : null);
         if (req.avatarUrl() != null) {
             user.setAvatarUrl(req.avatarUrl());
         }
@@ -258,6 +288,7 @@ public class AuthService {
 
     @Transactional
     public AuthDtos.AddressResponse createAddress(Long userId, AuthDtos.AddressRequest req) {
+        validateVnPhone(req.phone());
         User user = getUserEntity(userId);
         List<UserAddress> existing = addressRepository.findByUserIdOrderByIsDefaultDescUpdatedAtDesc(userId);
         boolean shouldBeDefault = Boolean.TRUE.equals(req.isDefault()) || existing.isEmpty();
@@ -283,6 +314,7 @@ public class AuthService {
 
     @Transactional
     public AuthDtos.AddressResponse updateAddress(Long userId, Long addressId, AuthDtos.AddressRequest req) {
+        validateVnPhone(req.phone());
         UserAddress addr = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy địa chỉ"));
         if (Boolean.TRUE.equals(req.isDefault())) {
@@ -317,6 +349,12 @@ public class AuthService {
                 nextDefault.setIsDefault(true);
                 addressRepository.save(nextDefault);
             }
+        }
+    }
+
+    private void validateVnPhone(String phone) {
+        if (phone == null || !phone.trim().matches(VN_PHONE_REGEX)) {
+            throw new BusinessException("Số điện thoại nhận hàng Việt Nam không hợp lệ (10 chữ số, đầu 03/05/07/08/09)");
         }
     }
 

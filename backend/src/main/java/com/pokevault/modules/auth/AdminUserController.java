@@ -21,10 +21,14 @@ public class AdminUserController {
 
     private final UserRepository userRepository;
     private final LoyaltyService loyaltyService;
+    private final RefreshTokenRepository refreshTokenRepository;
 
-    public AdminUserController(UserRepository userRepository, LoyaltyService loyaltyService) {
+    public AdminUserController(UserRepository userRepository,
+                               LoyaltyService loyaltyService,
+                               RefreshTokenRepository refreshTokenRepository) {
         this.userRepository = userRepository;
         this.loyaltyService = loyaltyService;
+        this.refreshTokenRepository = refreshTokenRepository;
     }
 
     public record AdminUserDto(
@@ -57,6 +61,9 @@ public class AdminUserController {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng #" + id));
         u.setActive(!Boolean.TRUE.equals(u.getActive()));
         User saved = userRepository.save(u);
+        if (!Boolean.TRUE.equals(saved.getActive())) {
+            refreshTokenRepository.deleteByUserId(saved.getId());
+        }
         return ApiResponse.ok(Boolean.TRUE.equals(saved.getActive()) ? "Đã mở khóa tài khoản" : "Đã khóa tài khoản",
                 AdminUserDto.from(saved));
     }

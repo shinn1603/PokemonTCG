@@ -66,14 +66,15 @@ public class PaymentController {
         if (req.success()) {
             orderService.verifyPaymentConfirmOtp(orderCode, req.otpCode());
         }
-        String txId = "VQR-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String provider = orderService.getOrderPaymentMethod(orderCode);
+        String txId = ("MOMO".equalsIgnoreCase(provider) ? "MOMO-" : "VQR-") + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         OrderDtos.PaymentWebhookRequest hook = new OrderDtos.PaymentWebhookRequest(
                 orderCode, txId, "IDEM-" + orderCode + "-" + (req.success() ? "OK" : txId),
                 null, req.success(), "{\"otpVerified\":" + req.success() + "}"
         );
         return ApiResponse.ok(
                 req.success() ? "Xác nhận thanh toán chuyển khoản thành công!" : "Ghi nhận thanh toán thất bại",
-                orderService.handlePaymentWebhook("VIETQR", hook)
+                orderService.handlePaymentWebhook(provider, hook)
         );
     }
 }

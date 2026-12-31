@@ -18,8 +18,12 @@ export default function ProductCard({ product }: { product: ProductSummary }) {
   const outOfStock = product.totalAvailableStock <= 0;
 
   const isFlashSale = defaultVariant?.flashSalePrice != null && defaultVariant.flashSalePrice < defaultVariant.price;
-  const displayPrice = isFlashSale ? defaultVariant!.flashSalePrice! : product.minPrice;
-  const hasPriceRange = !isFlashSale && product.maxPrice > product.minPrice && product.variants.length > 1;
+  const effectiveMinPrice = isFlashSale
+    ? Math.min(product.minPrice, defaultVariant!.flashSalePrice!)
+    : product.minPrice;
+  const hasLowerRegularVariant = isFlashSale && product.minPrice < defaultVariant!.flashSalePrice!;
+  const displayPrice = effectiveMinPrice;
+  const hasPriceRange = (hasLowerRegularVariant || (!isFlashSale && product.maxPrice > product.minPrice)) && product.variants.length > 1;
 
   const comparePrice = isFlashSale
     ? defaultVariant?.price
@@ -52,12 +56,16 @@ export default function ProductCard({ product }: { product: ProductSummary }) {
       {/* Square clean thumbnail */}
       <div className="relative aspect-square bg-[#FAFAFA] border border-neutral-200/80 group-hover:border-neutral-400 transition-colors duration-200 overflow-hidden">
         <Link href={`/products/${product.slug}`} className="w-full h-full flex items-center justify-center p-4 sm:p-5 cursor-pointer">
-          <img
-            src={product.baseImageUrl || "https://images.pokemontcg.io/sv3pt5/symbol.png"}
-            alt={product.name}
-            loading="lazy"
-            className="max-h-full max-w-full object-contain product-card-img"
-          />
+          {product.baseImageUrl ? (
+            <img
+              src={product.baseImageUrl}
+              alt={product.name}
+              loading="lazy"
+              className="max-h-full max-w-full object-contain product-card-img"
+            />
+          ) : (
+            <span className="text-xs text-neutral-400">Chưa có ảnh</span>
+          )}
         </Link>
 
         {/* Minimal Top Tags */}

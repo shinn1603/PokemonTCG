@@ -13,4 +13,6 @@ public interface FlashSaleItemRepository extends JpaRepository<FlashSaleItem, Lo
             "WHERE i.variant.id = :variantId AND fs.active = true " +
             "AND fs.startTime <= :now AND fs.endTime >= :now AND i.soldCount < i.totalQuota")
     Optional<FlashSaleItem> findActiveByVariantId(@Param("variantId") Long variantId, @Param("now") LocalDateTime now);
+
+    boolean existsByVariantId(Long variantId);
 }

@@ -191,6 +191,9 @@ public class AftersalesService {
                 if (!"APPROVED".equals(rr.getStatus()) && !"PENDING".equals(rr.getStatus())) {
                     throw new BusinessException("Yêu cầu không hợp lệ để hoàn tiền");
                 }
+                if (!"PAID".equalsIgnoreCase(order.getPaymentStatus())) {
+                    throw new BusinessException("Đơn hàng chưa ghi nhận thanh toán, không thể thực hiện hoàn tiền");
+                }
                 if ("POKE_POINT".equals(rr.getRefundMethod())) {
                     loyaltyService.creditPoints(rr.getUser().getId(), rr.getRefundAmount().longValue(),
                             "EARN_REFUND", "RETURN", order.getOrderCode(),
@@ -201,6 +204,11 @@ public class AftersalesService {
                         throw new BusinessException("Vui lòng nhập mã giao dịch chuyển khoản hoàn tiền");
                     }
                     rr.setRefundTxRef(req.refundTxRef().trim());
+                }
+                if (order.getPointsUsed() != null && order.getPointsUsed() > 0) {
+                    loyaltyService.creditPoints(rr.getUser().getId(), order.getPointsUsed(),
+                            "ROLLBACK_ORDER", "RETURN", order.getOrderCode(),
+                            "Hoàn lại PokéPoint đã sử dụng cho đơn đổi trả " + order.getOrderCode());
                 }
                 if (req.restockItems()) {
                     for (OrderItem oi : order.getItems()) {

@@ -1,6 +1,7 @@
 package com.pokevault.modules.analytics;
 
 import com.pokevault.common.ApiResponse;
+import com.pokevault.modules.auth.RoleName;
 import com.pokevault.modules.auth.UserRepository;
 import com.pokevault.modules.catalog.Product;
 import com.pokevault.modules.catalog.ProductRepository;
@@ -60,8 +61,17 @@ public class AnalyticsController {
     public ApiResponse<DashboardResponse> dashboard() {
         List<Order> allOrders = orderRepository.findAllByOrderByCreatedAtDesc();
 
+        java.util.Set<OrderStatus> realizedStatuses = java.util.Set.of(
+                OrderStatus.CONFIRMED,
+                OrderStatus.PACKING,
+                OrderStatus.SHIPPING,
+                OrderStatus.DELIVERED,
+                OrderStatus.COMPLETED,
+                OrderStatus.RETURN_REJECTED
+        );
+
         List<Order> validRevenueOrders = allOrders.stream()
-                .filter(o -> o.getStatus() != OrderStatus.CANCELLED && o.getStatus() != OrderStatus.REFUNDED)
+                .filter(o -> realizedStatuses.contains(o.getStatus()))
                 .toList();
 
         BigDecimal totalRevenue = validRevenueOrders.stream()
@@ -96,7 +106,9 @@ public class AnalyticsController {
         }
 
         List<TopProductStat> topProducts = productRepository.findAll(Sort.by(Sort.Direction.DESC, "soldCount"))
-                .stream().limit(6)
+                .stream()
+                .filter(p -> Boolean.TRUE.equals(p.getActive()))
+                .limit(6)
                 .map(p -> new TopProductStat(p.getId(), p.getName(), p.getProductType().name(), p.getSoldCount(), p.getRatingAvg()))
                 .toList();
 
@@ -108,7 +120,7 @@ public class AnalyticsController {
 
         return ApiResponse.ok(new DashboardResponse(
                 totalRevenue, allOrders.size(), aov, cancelRate,
-                userRepository.count(), productRepository.count(),
+                userRepository.countByRole(RoleName.CUSTOMER), productRepository.countByActiveTrue(),
                 byStatus, last7, topProducts, lowStock
         ));
     }

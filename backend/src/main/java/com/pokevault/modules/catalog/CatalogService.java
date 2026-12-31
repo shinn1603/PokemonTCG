@@ -201,15 +201,19 @@ public class CatalogService {
     @Transactional(readOnly = true)
     public CatalogDtos.ProductDetailResponse getProductDetail(String slug) {
         Product p = productRepository.findBySlug(slug)
+                .filter(prod -> Boolean.TRUE.equals(prod.getActive()))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm: " + slug));
-        return toDetail(p);
+        return toDetail(p, true);
     }
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.ProductDetailResponse> compareProducts(List<Long> ids) {
         if (ids == null || ids.isEmpty()) return List.of();
         List<Long> limited = ids.stream().distinct().limit(4).toList();
-        return productRepository.findAllById(limited).stream().map(this::toDetail).toList();
+        return productRepository.findAllById(limited).stream()
+                .filter(p -> Boolean.TRUE.equals(p.getActive()))
+                .map(p -> toDetail(p, true))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -218,17 +222,19 @@ public class CatalogService {
                 .stream().map(CatalogDtos.SetResponse::from).toList();
         return new CatalogDtos.FilterMetadataResponse(
                 sets,
-                List.of("Special Illustration Rare", "Illustration Rare", "Hyper Rare", "Ultra Rare", "Double Rare", "Holo Rare", "Promo"),
-                List.of("EN", "JP", "CN", "KR"),
-                List.of("NM", "LP", "MP", "HP", "SEALED", "GRADED", "NEW"),
-                List.of("PSA", "BGS", "CGC")
+                variantRepository.findDistinctRarities(),
+                variantRepository.findDistinctLanguages(),
+                variantRepository.findDistinctConditions(),
+                variantRepository.findDistinctGradingCompanies()
         );
     }
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.ProductSummaryResponse> getWishlist(Long userId) {
         return wishlistRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(w -> toSummary(w.getProduct()))
+                .map(WishlistItem::getProduct)
+                .filter(p -> Boolean.TRUE.equals(p.getActive()))
+                .map(this::toSummary)
                 .toList();
     }
 
@@ -336,12 +342,14 @@ public class CatalogService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm #" + productId));
         boolean hasOrders = orderItemRepository.existsByProductId(productId);
         boolean hasLogs = p.getVariants().stream().anyMatch(v -> inventoryLogRepository.existsByVariantId(v.getId()));
-        if (hasOrders || hasLogs) {
+        boolean hasReservedOrFlash = p.getVariants().stream().anyMatch(v ->
+                (v.getReservedStock() != null && v.getReservedStock() > 0) || flashSaleItemRepository.existsByVariantId(v.getId()));
+        if (hasOrders || hasLogs || hasReservedOrFlash) {
             p.setActive(false);
             productRepository.save(p);
             return Map.of(
                     "softDeleted", true,
-                    "message", "Sản phẩm đã có lịch sử đơn hàng hoặc nhật ký kho, đã chuyển sang trạng thái Ẩn"
+                    "message", "Sản phẩm đã có lịch sử đơn hàng, Flash Sale hoặc nhật ký kho, đã chuyển sang trạng thái Ẩn"
             );
         }
         productRepository.delete(p);
@@ -386,12 +394,14 @@ public class CatalogService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể #" + variantId));
         boolean hasOrders = orderItemRepository.existsByVariantId(variantId);
         boolean hasLogs = inventoryLogRepository.existsByVariantId(variantId);
-        if (hasOrders || hasLogs) {
+        boolean hasReservedOrFlash = (v.getReservedStock() != null && v.getReservedStock() > 0)
+                || flashSaleItemRepository.existsByVariantId(variantId);
+        if (hasOrders || hasLogs || hasReservedOrFlash) {
             v.setActive(false);
             variantRepository.save(v);
             return Map.of(
                     "softDeleted", true,
-                    "message", "SKU đã có lịch sử đơn hàng hoặc nhật ký kho, đã chuyển sang Tạm ngưng"
+                    "message", "SKU đã có lịch sử đơn hàng, Flash Sale hoặc nhật ký kho, đã chuyển sang Tạm ngưng"
             );
         }
         v.getProduct().getVariants().remove(v);
@@ -593,18 +603,21 @@ public class CatalogService {
     }
 
     public CatalogDtos.ProductDetailResponse toDetail(Product p) {
+        return toDetail(p, false);
+    }
+
+    public CatalogDtos.ProductDetailResponse toDetail(Product p, boolean publicOnly) {
         LocalDateTime now = LocalDateTime.now();
         List<ProductVariant> activeVariants = p.getVariants().stream()
                 .filter(v -> Boolean.TRUE.equals(v.getActive()))
                 .toList();
-        if (activeVariants.isEmpty()) {
-            activeVariants = p.getVariants();
-        }
-        BigDecimal minP = activeVariants.stream().map(ProductVariant::getPrice).min(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
-        BigDecimal maxP = activeVariants.stream().map(ProductVariant::getPrice).max(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
+        List<ProductVariant> pricePool = activeVariants.isEmpty() ? p.getVariants() : activeVariants;
+        BigDecimal minP = pricePool.stream().map(ProductVariant::getPrice).min(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
+        BigDecimal maxP = pricePool.stream().map(ProductVariant::getPrice).max(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
         int totalStock = activeVariants.stream().mapToInt(ProductVariant::getAvailableStock).sum();
 
-        List<CatalogDtos.VariantResponse> variantDtos = p.getVariants().stream()
+        List<ProductVariant> displayedVariants = publicOnly ? activeVariants : p.getVariants();
+        List<CatalogDtos.VariantResponse> variantDtos = displayedVariants.stream()
                 .map(v -> {
                     FlashSaleItem fs = flashSaleItemRepository.findActiveByVariantId(v.getId(), now).orElse(null);
                     return CatalogDtos.VariantResponse.from(v, fs);

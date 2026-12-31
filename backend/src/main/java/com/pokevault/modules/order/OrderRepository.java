@@ -15,6 +15,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findAllByOrderByCreatedAtDesc();
     List<Order> findByStatusOrderByCreatedAtDesc(OrderStatus status);
     List<Order> findByStatusAndPaymentExpiresAtBefore(OrderStatus status, LocalDateTime now);
+    List<Order> findByStatusAndDeliveredAtBefore(OrderStatus status, LocalDateTime cutoff);
     boolean existsByUserIdAndStatusIn(Long userId, List<OrderStatus> statuses);
 
     @Query("SELECT COALESCE(SUM(oi.quantity), 0) FROM OrderItem oi JOIN oi.order o " +

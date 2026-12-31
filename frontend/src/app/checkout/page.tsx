@@ -498,7 +498,9 @@ export default function CheckoutPage() {
       {/* Compact Mobile Top Summary Strip */}
       {preview && (
         <div className="lg:hidden mb-5 p-3.5 bg-[#FAFAFA] border border-neutral-200 flex items-center justify-between text-xs">
-          <span className="text-neutral-600">{preview.items.length} sản phẩm</span>
+          <span className="text-neutral-600">
+            {preview.items.reduce((sum, it) => sum + it.quantity, 0)} sản phẩm
+          </span>
           <span className="font-bold text-sm text-black">Tổng cộng: {formatVnd(preview.grandTotal)}</span>
         </div>
       )}
@@ -506,7 +508,11 @@ export default function CheckoutPage() {
       {directItems && directItems.length > 0 && (
         <div className="mb-6 p-3.5 border border-neutral-300 bg-[#FAFAFA] text-xs flex flex-wrap items-center justify-between gap-2">
           <span>
-            Đang thanh toán <strong className="text-black">{directItems.length} sản phẩm đã chọn</strong> (các món khác vẫn giữ nguyên trong giỏ).
+            Đang thanh toán{" "}
+            <strong className="text-black">
+              {directItems.reduce((sum, it) => sum + it.quantity, 0)} sản phẩm đã chọn ({directItems.length} phân loại)
+            </strong>{" "}
+            (các món khác vẫn giữ nguyên trong giỏ).
           </span>
           <button type="button" onClick={switchToFullCart} className="text-black underline font-medium cursor-pointer">
             Thanh toán toàn bộ giỏ

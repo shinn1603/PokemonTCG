@@ -169,6 +169,7 @@ public class PromotionService {
         if (req.endDate().isBefore(req.startDate())) {
             throw new BusinessException("Ngày kết thúc phải sau ngày bắt đầu");
         }
+        validateVoucherPayload(req);
         Voucher v = new Voucher();
         v.setCode(code);
         v.setTitle(req.title().trim());
@@ -205,6 +206,7 @@ public class PromotionService {
         if (req.endDate().isBefore(req.startDate())) {
             throw new BusinessException("Ngày kết thúc phải sau ngày bắt đầu");
         }
+        validateVoucherPayload(req);
         v.setCode(code);
         v.setTitle(req.title().trim());
         v.setDescription(req.description());
@@ -275,6 +277,9 @@ public class PromotionService {
         validateCommonVoucherRules(v, userId);
         if (subtotal.compareTo(v.getMinOrderAmount()) < 0) {
             throw new BusinessException("Đơn hàng cần tối thiểu " + formatVnd(v.getMinOrderAmount()) + " để áp mã freeship " + v.getCode());
+        }
+        if (shippingFee == null || shippingFee.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("Đơn hàng đã được miễn phí vận chuyển, không cần áp mã " + v.getCode());
         }
         BigDecimal discount = v.getDiscountValue().min(shippingFee);
         return new VoucherEvaluation(v, discount);
@@ -386,12 +391,19 @@ public class PromotionService {
             for (CreateFlashSaleItemReq itemReq : req.items()) {
                 ProductVariant variant = variantRepository.findById(itemReq.variantId())
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy SKU #" + itemReq.variantId()));
+                if (itemReq.salePrice().compareTo(variant.getPrice()) >= 0) {
+                    throw new BusinessException("Giá Flash Sale của SKU " + variant.getSku() + " phải thấp hơn giá bán gốc (" + formatVnd(variant.getPrice()) + ")");
+                }
+                int maxPerUser = itemReq.maxPerUser() != null ? itemReq.maxPerUser() : 1;
+                if (maxPerUser > itemReq.totalQuota()) {
+                    throw new BusinessException("Giới hạn mỗi khách không được lớn hơn tổng số suất Flash Sale");
+                }
                 FlashSaleItem item = new FlashSaleItem();
                 item.setFlashSale(fs);
                 item.setVariant(variant);
                 item.setSalePrice(itemReq.salePrice());
                 item.setTotalQuota(itemReq.totalQuota());
-                item.setMaxPerUser(itemReq.maxPerUser() != null ? itemReq.maxPerUser() : 1);
+                item.setMaxPerUser(maxPerUser);
                 fs.getItems().add(item);
             }
         }
@@ -422,6 +434,24 @@ public class PromotionService {
             item.setSoldCount(Math.max(0, item.getSoldCount() - qty));
             flashSaleItemRepository.saveAndFlush(item);
         });
+    }
+
+    private void validateVoucherPayload(CreateVoucherRequest req) {
+        String type = req.voucherType().trim().toUpperCase();
+        if (!List.of("FIXED_AMOUNT", "PERCENTAGE", "FREE_SHIPPING").contains(type)) {
+            throw new BusinessException("Loại voucher không hợp lệ: " + type);
+        }
+        if ("PERCENTAGE".equals(type) && req.discountValue().compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new BusinessException("Voucher giảm theo phần trăm không được vượt quá 100%");
+        }
+        int perUser = req.perUserLimit() != null ? req.perUserLimit() : 1;
+        if (perUser > req.usageLimit()) {
+            throw new BusinessException("Số lượt tối đa mỗi khách không được lớn hơn tổng số lượt phát hành");
+        }
+        String scope = req.scopeType() != null && !req.scopeType().isBlank() ? req.scopeType().trim().toUpperCase() : "ALL";
+        if (("PRODUCT_TYPE".equals(scope) || "SET".equals(scope)) && (req.scopeValue() == null || req.scopeValue().isBlank())) {
+            throw new BusinessException("Vui lòng nhập giá trị phạm vi áp dụng cho loại " + scope);
+        }
     }
 
     private void validateCommonVoucherRules(Voucher v, Long userId) {

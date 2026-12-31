@@ -172,8 +172,8 @@ public class DataSeeder implements CommandLineRunner {
                         variant("SEAL-151-ETB-EN", "EN", "SEALED", "SEALED", null, null, null, 2_150_000, 2_450_000, 15)
                 ));
 
-        Product boosterBoxSurging = createSealed("surging-sparks-booster-box-36-packs", "Surging Sparks Booster Box (36 Packs)", setSurging,
-                "Nguyên seal chính hãng The Pokémon Company, 36 gói bài có cơ hội săn Pikachu ex SIR.",
+        Product boosterBoxSurging = createSealed("surging-sparks-booster-box-36-packs", "Surging Sparks Booster (Gói lẻ / Box 36 Packs)", setSurging,
+                "Nguyên seal chính hãng The Pokémon Company, tùy chọn gói lẻ (1 Pack) hoặc nguyên hộp Booster Box 36 gói săn Pikachu ex SIR.",
                 "https://images.pokemontcg.io/sv8/logo.png", true, false, null, 36, 48,
                 List.of(
                         variant("SEAL-SV8-BB-EN", "EN", "SEALED", "SEALED", null, null, null, 3_690_000, 3_950_000, 12),
@@ -214,7 +214,7 @@ public class DataSeeder implements CommandLineRunner {
         LocalDateTime now = LocalDateTime.now();
         createVoucher("POKE100K", "Giảm 100.000đ cho đơn từ 1.000.000đ", "Áp dụng toàn cửa hàng PokéVault",
                 "FIXED_AMOUNT", "ALL", null, 100_000, null, 1_000_000, 200, 2, now.minusDays(1), now.plusDays(60));
-        createVoucher("TRAINER10", "Giảm 10% tối đa 300.000đ", "Áp dụng cho mọi thẻ Singles & Sealed từ 500k",
+        createVoucher("TRAINER10", "Giảm 10% tối đa 300.000đ", "Áp dụng toàn cửa hàng cho đơn từ 500k",
                 "PERCENTAGE", "ALL", null, 10, 300_000L, 500_000, 150, 2, now.minusDays(1), now.plusDays(60));
         createVoucher("FREESHIP35", "Miễn phí vận chuyển tối đa 35.000đ", "Áp dụng đơn từ 300.000đ toàn quốc",
                 "FREE_SHIPPING", "ALL", null, 35_000, null, 300_000, 500, 5, now.minusDays(1), now.plusDays(60));

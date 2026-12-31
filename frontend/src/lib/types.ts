@@ -249,6 +249,8 @@ export interface CartItem {
   expectedReleaseDate?: string;
   quantity: number;
   availableStock: number;
+  maxAllowedQty?: number;
+  flashSaleMaxPerUser?: number;
   regularPrice: number;
   effectivePrice: number;
   flashSaleActive: boolean;
